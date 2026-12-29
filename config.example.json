@@ -1,0 +1,15 @@
+{
+  "download_dir": "downloads",
+  "proxy": "",
+  "cookies_source": "none",
+  "cookies_file": "",
+  "concurrency": 3,
+  "parse_concurrency": 4,
+  "max_gif_seconds": 10,
+  "default_preset": "wechat_1m",
+  "default_width": 320,
+  "default_fps": 12,
+  "square_mode": "crop",
+  "photo_to_gif": false,
+  "subfolder_per_tweet": false
+}

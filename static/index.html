@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>推图猫 · 推特动图批量下载器</title>
+  <link rel="stylesheet" href="/static/styles.css?v=2">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="22" height="22" fill="none">
+            <path d="M8 12.5L6.2 6.8C5.9 5.9 6.9 5.2 7.7 5.7L12.6 9.1C13.7 8.8 14.8 8.6 16 8.6C17.2 8.6 18.3 8.8 19.4 9.1L24.3 5.7C25.1 5.2 26.1 5.9 25.8 6.8L24 12.5C25.2 14.1 25.8 16.1 25.8 18.2C25.8 23.1 21.4 26.4 16 26.4C10.6 26.4 6.2 23.1 6.2 18.2C6.2 16.1 6.8 14.1 8 12.5Z" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/>
+            <circle cx="12.4" cy="17.4" r="1.45" fill="currentColor"/>
+            <circle cx="19.6" cy="17.4" r="1.45" fill="currentColor"/>
+            <path d="M14.4 20.6C15.1 21.5 16.9 21.5 17.6 20.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title-row">
+            <h1>推图猫</h1>
+            <span class="env-pill" id="envPill" title="正在检测本机工具...">检测中</span>
+          </div>
+          <p class="brand-sub">多链接批量解析 · 悬停预览自由挑选 · 一键导出微信表情包</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button class="btn btn-ghost" id="btnOpenFolder" type="button" title="打开当前保存目录">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.8l1.6 2H16a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9Z"/>
+          </svg>
+          <span>下载目录</span>
+        </button>
+        <button class="btn btn-ghost" id="btnToggleDrawer" type="button">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10 3v9m0 0-3.5-3.5M10 12l3.5-3.5M3.5 14.5v1a1.5 1.5 0 0 0 1.5 1.5h10a1.5 1.5 0 0 0 1.5-1.5v-1"/>
+          </svg>
+          <span>下载任务</span>
+          <span class="count-badge hidden" id="drawerBadge">0</span>
+        </button>
+        <button class="btn btn-ghost" id="btnOpenSettings" type="button">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="10" cy="10" r="2.6"/>
+            <path d="M10 2.5v1.8M10 15.7v1.8M3.9 6.5l1.5.9M14.6 12.6l1.5.9M3.9 13.5l1.5-.9M14.6 7.4l1.5-.9M2.5 10h1.8M15.7 10h1.8"/>
+          </svg>
+          <span>设置</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <!-- URL Input Card -->
+      <section class="input-card">
+        <div class="input-main">
+          <textarea
+            id="urlInput"
+            rows="4"
+            spellcheck="false"
+            placeholder="一次粘贴多条推特/X 推文链接（支持直接粘贴带文字的分享文案，自动提取去重）：&#10;https://x.com/xxx/status/1234567890&#10;https://twitter.com/yyy/status/9876543210"
+          ></textarea>
+          <div class="input-meta">
+            <span class="detected-pill" id="detectedCount">等待粘贴链接</span>
+            <span class="input-hint">支持多图混合推文、多个 GIF、引用推文；也兼容 B站/Reddit/TikTok 等 yt-dlp 站点</span>
+          </div>
+        </div>
+        <div class="input-actions">
+          <button class="btn btn-dark btn-parse" id="btnParse" type="button">
+            <span class="btn-spinner hidden" id="parseSpinner"></span>
+            <svg class="btn-icon" id="parseIcon" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="9" cy="9" r="5.5"/>
+              <path d="m13.2 13.2 3.8 3.8"/>
+            </svg>
+            <span id="parseBtnText">批量解析</span>
+          </button>
+          <div class="input-sub-actions">
+            <button class="btn btn-soft" id="btnPaste" type="button">一键粘贴</button>
+            <button class="btn btn-soft" id="btnClearInput" type="button">清空</button>
+          </div>
+          <label class="append-toggle" title="勾选后，再次解析会把新推文追加到下方列表中">
+            <input type="checkbox" id="chkAppend">
+            <span>保留已有结果</span>
+          </label>
+          <span class="shortcut-tip">快捷键 Ctrl + Enter</span>
+        </div>
+      </section>
+
+      <!-- Filter & Batch Select Toolbar -->
+      <section class="toolbar hidden" id="toolbar">
+        <div class="toolbar-left">
+          <div class="segmented" id="filterTabs">
+            <button class="seg-btn active" data-filter="all" type="button">全部 <span class="seg-num" id="cntAll">0</span></button>
+            <button class="seg-btn" data-filter="gif" type="button">GIF <span class="seg-num" id="cntGif">0</span></button>
+            <button class="seg-btn" data-filter="video" type="button">视频 <span class="seg-num" id="cntVideo">0</span></button>
+            <button class="seg-btn" data-filter="photo" type="button">图片 <span class="seg-num" id="cntPhoto">0</span></button>
+          </div>
+        </div>
+        <div class="toolbar-right">
+          <button class="chip-btn chip-gif" id="btnSelectAllGif" type="button">全选 GIF</button>
+          <button class="chip-btn" id="btnSelectVisible" type="button">全选当前</button>
+          <button class="chip-btn" id="btnInvertVisible" type="button">反选</button>
+          <button class="chip-btn" id="btnClearSelection" type="button">清空勾选</button>
+          <span class="toolbar-sep"></span>
+          <span class="selected-stat" id="selectedStat">已选 <strong>0</strong> 项</span>
+          <button class="chip-btn chip-danger" id="btnClearResults" type="button" title="清空解析结果列表">清空列表</button>
+        </div>
+      </section>
+
+      <!-- Empty State -->
+      <section class="empty-state" id="emptyState">
+        <div class="empty-steps">
+          <div class="step-card">
+            <div class="step-num">1</div>
+            <div class="step-title">粘贴多条链接</div>
+            <div class="step-desc">从 X/推特复制任意数量的推文链接，整段分享文字也可以直接粘进来。</div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">2</div>
+            <div class="step-title">悬停预览自由选</div>
+            <div class="step-desc">自动展开每条推文里的全部 GIF、视频和图片，鼠标悬停即动，只勾你要的那几张。</div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">3</div>
+            <div class="step-title">导出微信表情包</div>
+            <div class="step-desc">默认自动用调色板高质量转成 ≤1MB 的 GIF，拖进微信文件传输助手即可添加为表情。</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Parsed Results Groups -->
+      <section class="results-list" id="resultsList"></section>
+    </main>
+
+    <!-- Bottom Sticky Export Bar -->
+    <footer class="dock hidden" id="exportDock">
+      <div class="dock-inner">
+        <div class="dock-controls">
+          <div class="preset-group" id="presetGroup" role="group" aria-label="导出模式">
+            <button class="preset-pill active" data-preset="wechat_1m" type="button">微信 GIF ≤1MB</button>
+            <button class="preset-pill" data-preset="wechat_500k" type="button">投稿 ≤500KB</button>
+            <button class="preset-pill" data-preset="hd_gif" type="button">高清 GIF</button>
+            <button class="preset-pill" data-preset="original" type="button">原格式</button>
+            <button class="preset-pill" data-preset="gif_and_mp4" type="button">GIF+原视频</button>
+          </div>
+          <div class="gif-options" id="gifOptions">
+            <select id="optSquareMode" class="mini-select" title="画面比例">
+              <option value="crop" selected>1:1 裁剪正方形</option>
+              <option value="keep">原比例</option>
+              <option value="pad">1:1 白边正方形</option>
+            </select>
+            <select id="optWidth" class="mini-select" title="GIF 宽度">
+              <option value="240">宽 240px</option>
+              <option value="320" selected>宽 320px</option>
+              <option value="480">宽 480px</option>
+              <option value="640">宽 640px</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="dock-right">
+          <button class="path-chip" id="dockPathChip" type="button" title="点击打开保存目录">
+            <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.8l1.6 2H16a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9Z"/>
+            </svg>
+            <span id="dockPathText">downloads</span>
+          </button>
+          <button class="btn btn-primary btn-download" id="btnDownload" type="button" disabled>
+            <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10 3v9.5m0 0-3.5-3.5M10 12.5l3.5-3.5M3.5 15v1a1.5 1.5 0 0 0 1.5 1.5h10a1.5 1.5 0 0 0 1.5-1.5v-1"/>
+            </svg>
+            <span id="downloadBtnText">下载已选 (0)</span>
+          </button>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Lightbox Preview Modal -->
+  <div class="modal-backdrop hidden" id="lightbox">
+    <div class="lightbox-card" role="dialog" aria-modal="true" aria-label="媒体放大预览">
+      <div class="lightbox-header">
+        <div class="lightbox-title" id="lbTitle">预览</div>
+        <div class="lightbox-header-actions">
+          <button class="btn btn-soft btn-sm" id="lbSelectBtn" type="button">勾选此项</button>
+          <button class="icon-btn" id="lbClose" type="button" aria-label="关闭">✕</button>
+        </div>
+      </div>
+      <div class="lightbox-stage">
+        <button class="lb-nav lb-prev" id="lbPrev" type="button" aria-label="上一张">‹</button>
+        <div class="lb-media-wrap" id="lbMediaWrap"></div>
+        <button class="lb-nav lb-next" id="lbNext" type="button" aria-label="下一张">›</button>
+      </div>
+      <div class="lightbox-footer">
+        <div class="lb-footer-left">
+          <span id="lbMeta"></span>
+          <div class="lb-crop-bar hidden" id="lbCropBar"></div>
+        </div>
+        <span class="lb-keys">拖动绿框调重点 · ← / → 切换 · 空格 勾选 · Esc 关闭</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Download Drawer -->
+  <div class="drawer-backdrop hidden" id="drawerBackdrop"></div>
+  <aside class="drawer hidden" id="drawer" aria-label="下载任务面板">
+    <div class="drawer-header">
+      <div>
+        <h2>下载任务</h2>
+        <p class="drawer-sub" id="drawerSub">完成后点「定位」即可直接拖进微信</p>
+      </div>
+      <div class="drawer-header-actions">
+        <button class="btn btn-soft btn-sm" id="btnDrawerOpenFolder" type="button">打开目录</button>
+        <button class="icon-btn" id="btnCloseDrawer" type="button" aria-label="关闭">✕</button>
+      </div>
+    </div>
+    <div class="drawer-body" id="drawerBody">
+      <div class="drawer-empty">还没有下载任务，勾选喜欢的动图后点击「下载已选」开始。</div>
+    </div>
+  </aside>
+
+  <!-- Settings Modal -->
+  <div class="modal-backdrop hidden" id="settingsModal">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-label="设置">
+      <div class="modal-header">
+        <h2>设置</h2>
+        <button class="icon-btn" id="btnCloseSettings" type="button" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label for="cfgDownloadDir">保存目录</label>
+          <div class="field-row">
+            <input type="text" id="cfgDownloadDir" placeholder="例如 .\downloads 或 D:\Stickers">
+            <button class="btn btn-soft btn-sm" id="btnChooseDir" type="button">选择</button>
+            <button class="btn btn-soft btn-sm" id="btnCfgOpenDir" type="button">打开</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="cfgProxy">网络代理（可选）</label>
+          <input type="text" id="cfgProxy" placeholder="留空自动跟随系统代理；也可填 http://127.0.0.1:7890">
+          <span class="field-help">若提示解析超时或预览图加载失败，请填写本地代理地址。</span>
+        </div>
+
+        <div class="field-grid-2">
+          <div class="field">
+            <label for="cfgCookiesSource">登录 Cookie 来源（可选）</label>
+            <select id="cfgCookiesSource">
+              <option value="none">不使用（公开推文免登录）</option>
+              <option value="edge">从 Edge 浏览器读取</option>
+              <option value="chrome">从 Chrome 浏览器读取</option>
+              <option value="file">指定 cookies.txt 文件</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="cfgConcurrency">同时下载数</label>
+            <select id="cfgConcurrency">
+              <option value="1">1 个</option>
+              <option value="2">2 个</option>
+              <option value="3">3 个（推荐）</option>
+              <option value="4">4 个</option>
+              <option value="5">5 个</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field hidden" id="cookiesFileField">
+          <label for="cfgCookiesFile">cookies.txt 路径</label>
+          <div class="field-row">
+            <input type="text" id="cfgCookiesFile" placeholder="选择 Netscape 格式 cookies.txt">
+            <button class="btn btn-soft btn-sm" id="btnChooseCookies" type="button">浏览</button>
+          </div>
+        </div>
+
+        <div class="field-grid-2">
+          <div class="field">
+            <label for="cfgFps">GIF 起始帧率</label>
+            <select id="cfgFps">
+              <option value="10">10 fps（体积更小）</option>
+              <option value="12">12 fps（推荐）</option>
+              <option value="15">15 fps（更流畅）</option>
+              <option value="18">18 fps</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="cfgMaxSeconds">视频转 GIF 最大时长（秒）</label>
+            <input type="number" id="cfgMaxSeconds" min="2" max="60" value="10">
+          </div>
+        </div>
+
+        <div class="switch-row">
+          <label class="switch-label">
+            <input type="checkbox" id="cfgPhotoToGif">
+            <span>导出 GIF 模式时，将静态图片也转为 GIF</span>
+          </label>
+          <label class="switch-label">
+            <input type="checkbox" id="cfgSubfolder">
+            <span>每条推文单独建一个子文件夹</span>
+          </label>
+        </div>
+
+        <div class="settings-footer-info">
+          <span id="settingsToolInfo">工具检测中...</span>
+          <button class="link-btn" id="btnClearHistory" type="button">清空已下载记录（<span id="historyCount">0</span>）</button>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-soft" id="btnCancelSettings" type="button">取消</button>
+        <button class="btn btn-primary" id="btnSaveSettings" type="button">保存设置</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <script src="/static/app.js?v=2"></script>
+</body>
+</html>

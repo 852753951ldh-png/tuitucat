@@ -1,0 +1,35 @@
+# Local downloaded media and runtime state (privacy & copyright)
+downloads/
+history.json
+config.json
+app.log
+*.log
+
+# Credentials / cookies / secrets
+cookies.txt
+cookies*.txt
+*cookies*.txt
+*.cookies
+.env
+.env.*
+
+# Python / virtualenv / caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Build & archive artifacts
+build/
+dist/
+*.spec
+*.zip
+*.tar.gz
+
+# OS / editor metadata
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
