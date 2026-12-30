@@ -1,5 +1,6 @@
 # Local downloaded media and runtime state (privacy & copyright)
 downloads/
+lizi-cursor/
 history.json
 parse_history.json
 jobs.json

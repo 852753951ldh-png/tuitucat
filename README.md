@@ -1,15 +1,16 @@
 <div align="center">
   <img src="static/logo.png" width="96" alt="推图猫 Logo">
-  <h1>推图猫 · 推特动图采收小栈</h1>
-  <p><strong>多链批量采收 → 悬停预览挑图 → 拖动调 1:1 重点框 → 按日期自动归档 → 一键导出微信表情包</strong></p>
+  <h1>推图猫 · 推特 GIF 动图批量下载</h1>
+  <p><strong>专注推特 / X GIF 动图批量采收 → 悬停预览挑图 → 拖动调 1:1 重点框 → 按日期归档导出微信表情包 · 内置小熊猫「栗子」全程陪伴</strong></p>
   <p>
     <a href="https://github.com/852753951ldh-png/tuitucat/releases/latest"><img src="https://img.shields.io/badge/下载-Windows%20免安装版%20(.exe)-07C160.svg" alt="下载 Windows 免安装版"></a>
+    <a href="https://852753951ldh-png.github.io/tuitucat/"><img src="https://img.shields.io/badge/官网-滚轮交互展示页-111110.svg" alt="在线展示页"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/协议-MIT-3776AB.svg" alt="MIT 协议"></a>
     <img src="https://img.shields.io/badge/平台-Windows%2010%2F11-0078D6.svg" alt="Windows 10/11">
   </p>
 </div>
 
-X（推特）上的动图底层其实是无声循环视频，没法直接右键另存为微信表情。**推图猫**做成一个清爽趁手的本机小栈：**有独立猫猫图标、无黑色命令行窗口**，一次丢进好多条链接，先看先挑、想裁哪就拖哪、收过的自动按日期分好文件夹，每次打开都能看到之前存下的表情墙。
+X（推特）上的动图底层其实是无声循环视频，没法直接右键另存为微信表情。**推图猫**以**下载推特 GIF 动图为核心**：**有独立极简图标、无黑色命令行窗口、内置小熊猫「栗子」随鼠标与滚轮陪伴**，一次丢进多条推文链接，先看先挑、想裁哪就拖哪、收过的自动按日期分好文件夹，每次打开都能看到之前存下的表情墙。
 
 ```mermaid
 flowchart LR

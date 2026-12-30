@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>推图猫 · 推特动图采收小栈</title>
+  <title>推图猫 · 推特 GIF 动图批量下载</title>
   <link rel="icon" type="image/png" href="/static/logo.png">
   <link rel="shortcut icon" href="/static/logo.ico">
-  <link rel="stylesheet" href="/static/styles.css?v=6">
-  <link rel="stylesheet" href="/static/motion.css?v=6">
+  <link rel="stylesheet" href="/static/styles.css?v=8">
+  <link rel="stylesheet" href="/static/motion.css?v=8">
 </head>
 <body>
   <div class="app-shell">
@@ -20,17 +20,17 @@
         <div class="brand-text">
           <div class="brand-title-row">
             <h1>推图猫</h1>
-            <span class="brand-tag">采收小栈</span>
+            <span class="brand-tag">推特动图</span>
             <span class="env-pill" id="envPill" title="正在检测本机工具...">检测中</span>
           </div>
-          <p class="brand-sub">多链批量采收 · 悬停预览挑图 · 默认裁方转微信表情</p>
+          <p class="brand-sub">专注推特 / X 动图批量下载 · 悬停预览挑图 · 默认 1:1 裁方转微信 GIF 表情包</p>
         </div>
       </div>
 
       <div class="topbar-actions">
-        <button class="motion-toggle active" id="btnToggleMotion" type="button" title="点击暂停猫爪跟随与微动效">
-          <span class="paw-dot" aria-hidden="true">🐾</span>
-          <span class="motion-label">猫爪动效</span>
+        <button class="motion-toggle active" id="btnToggleMotion" type="button" title="显示或隐藏小熊猫栗子与界面动效">
+          <span class="motion-dot" aria-hidden="true"></span>
+          <span class="motion-label">栗子</span>
         </button>
         <button class="btn btn-ghost" id="btnOpenFolder" type="button" title="打开保存目录">
           <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -69,11 +69,11 @@
             id="urlInput"
             rows="4"
             spellcheck="false"
-            placeholder="把多条推特 / X 链接一次粘进来就好（整段分享文案、或首尾紧贴没换行的链接都会自动拆分去重）：&#10;https://x.com/xxx/status/1234567890&#10;https://twitter.com/yyy/status/9876543210"
+            placeholder="把多条推特 / X 动图链接一次粘进来就好（整段分享文案、或首尾紧贴没换行的链接都会自动拆分去重）：&#10;https://x.com/xxx/status/1234567890&#10;https://twitter.com/yyy/status/9876543210"
           ></textarea>
           <div class="input-meta">
-            <span class="detected-pill" id="detectedCount">等待粘贴链接</span>
-            <span class="input-hint">支持多图混合推文、多张动图、引用推文；也兼容 B站 / Reddit / TikTok 等站点</span>
+            <span class="detected-pill" id="detectedCount">等待粘贴推特链接</span>
+            <span class="input-hint">专注 X / 推特 GIF 动图批量提取，支持单推多张动图与引用推文，默认导出 1:1 微信表情包</span>
           </div>
         </div>
         <div class="input-actions">
@@ -389,7 +389,7 @@
   <!-- 轻提示 -->
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
-  <script src="/static/app.js?v=6"></script>
-  <script src="/static/motion.js?v=6"></script>
+  <script src="/static/app.js?v=8"></script>
+  <script src="/static/motion.js?v=8"></script>
 </body>
 </html>

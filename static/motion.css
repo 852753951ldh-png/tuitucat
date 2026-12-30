@@ -1,181 +1,174 @@
 /* =========================================================
-   推图猫 · 纸贴奔跑黑猫动效（参考 catcursor.space）
-   - 全身流线剪影 + 纯白纸贴描边 + 琥珀圆眼
-   - 页面滚动时追着毛线球在界面上奔跑互动
-   - 光标伴行（走/跑/扑/卷球/打盹，悬停按钮自动避让）
+   推图猫 · 极简高定动效层 (Editorial Minimalism · 60fps)
+   克制灰白底 · 1px 细线 · 平滑滚轮视差 · 3D 微倾光泽 · 磁吸按钮
    ========================================================= */
 
 :root {
-  --tape-amber: #f2c14e;
-  --tape-amber-deep: #d9a01f;
-  --yarn-coral: #d8573d;
-  --cat-ink: #161614;
-  --spring: cubic-bezier(0.22, 1.35, 0.36, 1);
-  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --bg: #f4f4f1;
+  --surface: #ffffff;
+  --surface-muted: #f0f0ec;
+  --border: rgba(12, 12, 12, 0.085);
+  --border-strong: rgba(12, 12, 12, 0.16);
+  --text: #0e0e0d;
+  --text-secondary: #4a4a46;
+  --text-muted: #767670;
+  --ink: #111110;
+  --ink-hover: #262624;
+  --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.22, 1.2, 0.36, 1);
 }
 
-/* 温润哑光纸感背景 */
 body {
-  background-color: #ecece7;
-  background-image:
-    radial-gradient(circle at 12% 8%, rgba(242, 193, 78, 0.12), transparent 36%),
-    radial-gradient(circle at 88% 12%, rgba(7, 193, 96, 0.06), transparent 34%),
-    radial-gradient(rgba(22, 22, 20, 0.03) 1px, transparent 0);
-  background-size: auto, auto, 24px 24px;
-  background-attachment: fixed;
+  background: var(--bg);
+  color: var(--text);
+  overflow-x: clip;
 }
 
-/* 顶部动效开关小胶囊 */
+/* 顶部极细滚动进度线 */
+#scrollProgressBar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 2px;
+  width: 100%;
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  background: linear-gradient(90deg, #111110 0%, #07c160 100%);
+  z-index: 90;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+#scrollProgressBar.visible {
+  opacity: 1;
+}
+
+/* 滚动时顶部栏精致收紧与毛玻璃加深 */
+.topbar {
+  background: rgba(244, 244, 241, 0.82);
+  backdrop-filter: blur(18px) saturate(160%);
+  border-bottom: 1px solid var(--border);
+  transition: padding 0.28s var(--ease-expo), background 0.28s ease, box-shadow 0.28s ease;
+}
+
+body.scrolled .topbar {
+  padding-top: 9px;
+  padding-bottom: 9px;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.04);
+}
+
+.brand-logo {
+  border-radius: 10px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14);
+  transition: transform 0.32s var(--ease-expo), box-shadow 0.32s ease;
+}
+
+.brand-logo:hover {
+  transform: scale(1.06);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+}
+
+.brand-tag {
+  background: transparent;
+  color: var(--text-muted);
+  border: 1px solid var(--border-strong);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+/* 极简动效开关胶囊 */
 .motion-toggle {
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.9);
-  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--text-muted);
   font-family: inherit;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   padding: 6px 11px;
   border-radius: 999px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  box-shadow: 0 2px 6px rgba(22, 22, 20, 0.05);
-  transition: transform 0.18s var(--spring), background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+  gap: 6px;
+  transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease, transform 0.2s var(--ease-expo);
 }
 
 .motion-toggle:hover {
-  transform: translateY(-1px) scale(1.03);
-  border-color: var(--tape-amber-deep);
+  border-color: var(--border-strong);
   color: var(--text);
+  background: #fff;
+}
+
+.motion-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #b5b5ae;
+  transition: background 0.2s ease, box-shadow 0.2s ease;
 }
 
 .motion-toggle.active {
-  background: #fff7dc;
-  border-color: #ecc551;
-  color: #7d5302;
+  color: var(--text);
+  background: #fff;
+  border-color: var(--border-strong);
 }
 
-/* 纸贴质感圆角卡片 */
+.motion-toggle.active .motion-dot {
+  background: #07c160;
+  box-shadow: 0 0 0 3px rgba(7, 193, 96, 0.16);
+}
+
+/* 建筑感卡片表面与阴影 */
 .input-card,
 .group-card,
 .shelf-card,
 .welcome-banner,
 .parse-card {
-  position: relative;
-  border: 1.5px solid #e4e5de;
-  box-shadow: 0 6px 24px rgba(22, 22, 20, 0.055), 0 1px 0 rgba(255, 255, 255, 0.92) inset;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03), 0 10px 30px rgba(0, 0, 0, 0.035);
+  transition: transform 0.36s var(--ease-expo), box-shadow 0.36s var(--ease-expo), border-color 0.22s ease;
 }
 
-.input-card {
-  overflow: visible;
-  z-index: 12;
+.welcome-banner {
+  background: linear-gradient(135deg, #ffffff 0%, #fafaf7 100%);
 }
 
-/* 撕边和纸胶带角标 */
-.ct-corner-charm {
-  position: absolute;
-  top: -13px;
-  right: 18px;
-  z-index: 20;
-  pointer-events: none;
+.welcome-stats {
+  margin-left: auto;
 }
 
-.ct-tape {
-  position: relative;
-  padding: 4px 13px;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  color: #543802;
-  background: linear-gradient(100deg, rgba(247, 212, 102, 0.95), rgba(235, 184, 58, 0.97));
-  transform: rotate(3deg);
-  clip-path: polygon(
-    2% 0%, 98% 2%, 100% 24%, 97% 52%, 100% 80%, 98% 100%,
-    2% 98%, 0% 74%, 3% 48%, 0% 18%
-  );
-  box-shadow: 0 4px 10px rgba(110, 74, 6, 0.16);
-  overflow: hidden;
+.stat-chip {
+  background: #f8f8f5;
+  border: 1px solid var(--border);
 }
 
-.ct-tape::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(105deg, transparent 22%, rgba(255, 255, 255, 0.55) 48%, transparent 72%);
-  transform: translateX(-140%);
-  animation: tapeSweep 3.8s ease-in-out infinite;
+/* 滚动视差渐显（纯 GPU 位移与透明度，绝不模糊文字） */
+.reveal-item {
+  opacity: 0;
+  transform: translate3d(0, 14px, 0);
+  transition:
+    opacity 0.42s var(--ease-expo),
+    transform 0.52s var(--ease-expo);
+  will-change: opacity, transform;
 }
 
-@keyframes tapeSweep {
-  0%, 30% { transform: translateX(-140%); }
-  62%, 100% { transform: translateX(140%); }
+.reveal-item.in-view {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
 }
 
-/* 主按钮微光扫过 & 弹性按压 */
-.btn-parse,
-.btn-download {
-  position: relative;
-  overflow: hidden;
-  transition: transform 0.18s var(--spring), box-shadow 0.18s ease, background 0.16s ease;
-}
-
-.btn-parse::after,
-.btn-download:not(:disabled)::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(108deg, transparent 24%, rgba(255, 255, 255, 0.25) 50%, transparent 74%);
-  transform: translateX(-140%);
-  animation: ctaShimmer 3.8s ease-in-out infinite;
-  pointer-events: none;
-}
-
-@keyframes ctaShimmer {
-  0%, 38% { transform: translateX(-140%); }
-  72%, 100% { transform: translateX(140%); }
-}
-
-.btn:hover:not(:disabled),
-.chip-btn:hover,
-.view-tab:hover {
-  transform: translateY(-1px);
-}
-
-.btn:active:not(:disabled),
-.chip-btn:active,
-.preset-pill:active,
-.seg-btn:active {
-  transform: scale(0.95) translateY(0) !important;
-}
-
-.brand-logo {
-  transition: transform 0.28s var(--spring), box-shadow 0.2s ease;
-}
-
-.brand-logo:hover {
-  transform: rotate(-7deg) scale(1.08);
-  box-shadow: 0 7px 18px rgba(7, 193, 96, 0.3);
-}
-
-/* 卡片入场弹性动效 + 光泽跟随 */
-@keyframes cardSpringIn {
-  from {
-    opacity: 0;
-    transform: translateY(12px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-.anim-enter {
-  animation: cardSpringIn 0.38s var(--ease-out-expo) both;
-}
-
+/* 卡片克制 3D 倾角 + 镜面微光 */
 .media-tile,
 .sticker-card {
-  transition: transform 0.22s var(--spring), border-color 0.16s ease, box-shadow 0.22s ease;
+  transform-style: preserve-3d;
+  transition:
+    transform 0.28s var(--ease-expo),
+    border-color 0.18s ease,
+    box-shadow 0.28s var(--ease-expo);
+  will-change: transform;
 }
 
 .media-tile::before,
@@ -186,11 +179,11 @@ body {
   z-index: 6;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.18s ease;
+  transition: opacity 0.25s ease;
   background: radial-gradient(
-    200px circle at var(--mx, 50%) var(--my, 50%),
-    rgba(255, 255, 255, 0.25),
-    transparent 62%
+    240px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(255, 255, 255, 0.28),
+    transparent 60%
   );
 }
 
@@ -199,38 +192,60 @@ body {
   opacity: 1;
 }
 
-.media-tile:hover {
-  transform: translateY(-4px) rotate(-0.35deg) scale(1.015);
-  box-shadow: 0 12px 26px rgba(22, 22, 20, 0.11);
-}
-
+.media-tile:hover,
 .sticker-card:hover {
-  transform: translateY(-4px) rotate(0.45deg) scale(1.02);
-  box-shadow: 0 12px 26px rgba(22, 22, 20, 0.11);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.085);
 }
 
-.media-tile.selected {
-  animation: tilePickPop 0.26s var(--spring);
+.parse-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-strong);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.06);
 }
 
-@keyframes tilePickPop {
-  0% { transform: scale(0.96); }
-  55% { transform: scale(1.03); }
-  100% { transform: scale(1); }
+/* 磁吸主按钮 + 细微扫光 */
+.btn-parse,
+.btn-download {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.22s var(--ease-expo), box-shadow 0.22s ease, background 0.18s ease;
 }
 
-/* 弹窗 / 抽屉平滑弹出 */
+.btn-parse::after,
+.btn-download:not(:disabled)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(108deg, transparent 28%, rgba(255, 255, 255, 0.18) 50%, transparent 72%);
+  transform: translateX(-140%);
+  transition: transform 0.65s var(--ease-expo);
+  pointer-events: none;
+}
+
+.btn-parse:hover::after,
+.btn-download:not(:disabled):hover::after {
+  transform: translateX(140%);
+}
+
+.btn:active:not(:disabled),
+.chip-btn:active,
+.preset-pill:active,
+.seg-btn:active {
+  transform: scale(0.965) !important;
+}
+
+/* 弹窗与抽屉丝滑出入场 */
 .modal-backdrop:not(.hidden) {
-  animation: fadeBackdrop 0.2s ease both;
+  animation: fadeBackdrop 0.22s ease both;
 }
 
 .modal-backdrop:not(.hidden) .lightbox-card,
 .modal-backdrop:not(.hidden) .modal-card {
-  animation: modalPop 0.28s var(--spring) both;
+  animation: modalReveal 0.34s var(--ease-expo) both;
 }
 
 .drawer:not(.hidden) {
-  animation: drawerSlideIn 0.28s var(--ease-out-expo) both;
+  animation: drawerReveal 0.32s var(--ease-expo) both;
 }
 
 @keyframes fadeBackdrop {
@@ -238,181 +253,65 @@ body {
   to { opacity: 1; }
 }
 
-@keyframes modalPop {
-  from { opacity: 0; transform: scale(0.93) translateY(12px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
+@keyframes modalReveal {
+  from { opacity: 0; transform: translateY(14px) scale(0.96); filter: blur(3px); }
+  to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
 }
 
-@keyframes drawerSlideIn {
-  from { transform: translateX(44px); opacity: 0.72; }
+@keyframes drawerReveal {
+  from { transform: translateX(36px); opacity: 0.6; }
   to { transform: translateX(0); opacity: 1; }
 }
 
-/* 欢迎卡干净布局（不塞丑绿色圆头） */
-.welcome-banner {
-  background: linear-gradient(125deg, #ffffff 0%, #f5faf6 60%, #fff8ea 100%);
+/* =========================================================
+   小熊猫「栗子」桌面跟随伴侣层（精灵图 60fps · 不遮挡点击）
+   ========================================================= */
+.redpanda-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 95;
+  overflow: hidden;
 }
 
-.welcome-stats {
-  margin-left: auto;
-}
-
-/* ===== 滚动奔跑黑猫 & 滚动毛线球轨道（固定在底部安全边/页面底部跑动） ===== */
-#scrollTrack {
+.redpanda-actor {
   position: fixed;
   left: 0;
-  right: 0;
-  bottom: 0;
-  height: 76px;
-  pointer-events: none;
-  z-index: 38;
-  overflow: visible;
-}
-
-/* 底部悬浮导出栏打开时，让黑猫乖乖跳到导出栏上方奔跑 */
-body.dock-open #scrollTrack {
-  bottom: 66px;
-}
-
-#runnerCatWrap {
-  position: absolute;
-  bottom: 2px;
-  left: 0;
-  width: 96px;
-  height: 72px;
-  pointer-events: auto;
-  cursor: pointer;
-  transform: translate3d(0, 0, 0);
-  will-change: transform;
-  filter: drop-shadow(0 4px 6px rgba(10, 10, 8, 0.16));
-}
-
-#runnerCatCanvas {
-  width: 96px;
-  height: 72px;
-  display: block;
-}
-
-#yarnBall {
-  position: absolute;
-  bottom: 6px;
-  left: 0;
-  width: 30px;
-  height: 30px;
-  pointer-events: none;
-  will-change: transform;
-  filter: drop-shadow(0 3px 5px rgba(10, 10, 8, 0.16));
-}
-
-/* 气泡（喵！/ 收好啦！/ Zzz） */
-.cat-bubble {
-  position: absolute;
-  top: -16px;
-  left: 50%;
-  transform: translateX(-50%) scale(0.7);
-  background: #ffffff;
-  color: #161614;
-  border: 2px solid #161614;
-  border-radius: 999px;
-  font-size: 10.5px;
-  font-weight: 800;
-  line-height: 1;
-  padding: 4px 8px;
-  white-space: nowrap;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.18s ease, transform 0.24s var(--spring);
-  box-shadow: 0 3px 8px rgba(10, 10, 8, 0.14);
-}
-
-.cat-bubble.show {
-  opacity: 1;
-  transform: translateX(-50%) scale(1);
-}
-
-/* ===== 鼠标伴行全身黑猫（走/跑/扑/滚球/打盹，悬停按钮自动避让） ===== */
-#cursorCatWrap {
-  position: fixed;
   top: 0;
+  width: 88px;
+  height: 88px;
+  background-image: url("/static/redpanda-sprite.webp");
+  background-repeat: no-repeat;
+  background-size: 1056px 528px;
+  will-change: transform, background-position;
+  filter: drop-shadow(0 8px 14px rgba(28, 16, 10, 0.14));
+  transform-origin: center center;
+}
+
+.redpanda-ball {
+  position: fixed;
   left: 0;
-  width: 68px;
-  height: 52px;
-  pointer-events: none;
-  z-index: 9992;
-  transform: translate3d(-160px, -160px, 0);
-  transition: opacity 0.16s ease;
-  filter: drop-shadow(0 3px 5px rgba(10, 10, 8, 0.15));
-  will-change: transform, opacity;
+  top: 0;
+  width: 24px;
+  height: 24px;
+  background-image: url("/static/yarnball-sprite.webp");
+  background-repeat: no-repeat;
+  background-size: 192px 24px;
+  will-change: transform, background-position;
+  filter: drop-shadow(0 4px 8px rgba(18, 42, 34, 0.18));
+  opacity: 0.94;
 }
 
-#cursorCatWrap.shy {
-  opacity: 0.14;
-}
-
-#cursorCatWrap.hidden-cat {
-  opacity: 0 !important;
-}
-
-#cursorCatCanvas {
-  width: 68px;
-  height: 52px;
-  display: block;
-}
-
-/* 点击径向扑爪火花 & 爪印 */
-.swat-tick {
-  position: fixed;
-  width: 26px;
-  height: 26px;
-  pointer-events: none;
-  z-index: 9991;
-  transform: translate(-50%, -50%);
-  animation: swatPop 0.42s var(--ease-out-expo) forwards;
-}
-
-@keyframes swatPop {
-  0% { opacity: 1; transform: translate(-50%, -50%) scale(0.45); }
-  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.25); }
-}
-
-.runner-paw {
-  position: fixed;
-  width: 12px;
-  height: 12px;
-  pointer-events: none;
-  z-index: 37;
-  transform: translate(-50%, -50%);
-  animation: pawFade 1.15s ease-out forwards;
-}
-
-@keyframes pawFade {
-  0% { opacity: 0.42; transform: translate(-50%, -50%) scale(0.9) rotate(var(--pr, 0deg)); }
-  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.05) rotate(var(--pr, 0deg)); }
-}
-
-.confetti-piece {
-  position: fixed;
-  pointer-events: none;
-  z-index: 9999;
-  font-size: 16px;
-  animation: confettiBurst var(--dur, 1.05s) var(--ease-out-expo) forwards;
-}
-
-@keyframes confettiBurst {
-  0% { opacity: 1; transform: translate(0, 0) scale(0.7) rotate(0deg); }
-  100% { opacity: 0; transform: translate(var(--tx, 0px), var(--ty, -120px)) scale(1.15) rotate(var(--rot, 180deg)); }
-}
-
-/* 顶部底部留出一点跑道空间 */
-.main-content {
-  padding-bottom: 132px;
-}
-
-/* 关闭动效模式 */
-body.motion-off #scrollTrack,
-body.motion-off #cursorCatWrap,
-body.motion-off .ct-tape::after {
+/* 关闭动效模式 / 减少动态偏好 */
+body.motion-off #scrollProgressBar,
+body.motion-off .redpanda-layer {
   display: none !important;
+}
+
+body.motion-off .reveal-item {
+  opacity: 1 !important;
+  transform: none !important;
+  filter: none !important;
 }
 
 body.motion-off *,
@@ -423,16 +322,15 @@ body.motion-off *::after {
   transition-duration: 0.01ms !important;
 }
 
-@media (max-width: 820px) {
-  .ct-corner-charm {
-    display: none;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  #scrollTrack,
-  #cursorCatWrap {
+  #scrollProgressBar,
+  .redpanda-layer {
     display: none !important;
+  }
+  .reveal-item {
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
   }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

@@ -1,0 +1,1003 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>推图猫 · TuituCat — 极简推特动图采收工具</title>
+  <link rel="icon" type="image/png" href="logo.png">
+  <style>
+    :root {
+      --ground: #f3f3ef;
+      --surface: #ffffff;
+      --ink: #0c0c0b;
+      --muted: #65655f;
+      --hairline: rgba(12, 12, 11, 0.09);
+      --accent: #07c160;
+      --thread: #c94b34;
+      --ease: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--ground);
+      color: var(--ink);
+      font-family: "Microsoft YaHei UI", "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* 顶部极细进度线 */
+    .top-progress {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: var(--ink);
+      transform: scaleX(0);
+      transform-origin: 0 50%;
+      z-index: 100;
+      pointer-events: none;
+    }
+
+    /* 极简悬浮导航 */
+    .nav {
+      position: fixed;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(1160px, calc(100% - 36px));
+      padding: 10px 14px 10px 18px;
+      background: rgba(255, 255, 255, 0.78);
+      backdrop-filter: blur(20px) saturate(160%);
+      border: 1px solid var(--hairline);
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 80;
+      box-shadow: 0 6px 28px rgba(0, 0, 0, 0.04);
+    }
+
+    .nav-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--ink);
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: -0.01em;
+    }
+
+    .nav-brand img {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      display: block;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .nav-link {
+      text-decoration: none;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 7px 14px;
+      border-radius: 999px;
+      transition: color 0.2s ease, background 0.2s ease;
+    }
+
+    .nav-link:hover {
+      color: var(--ink);
+      background: rgba(12, 12, 11, 0.05);
+    }
+
+    .nav-cta {
+      text-decoration: none;
+      background: var(--ink);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 18px;
+      border-radius: 999px;
+      transition: transform 0.25s var(--ease), background 0.2s ease;
+    }
+
+    .nav-cta:hover {
+      background: #252523;
+      transform: translateY(-1px);
+    }
+
+    /* ===== HERO：大字报水印 + 视差景深（参考 PARROT / NAIADE） ===== */
+    .hero {
+      position: relative;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 120px 28px 80px;
+      overflow: hidden;
+    }
+
+    .hero-watermark {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -54%);
+      font-size: clamp(110px, 19vw, 280px);
+      font-weight: 900;
+      letter-spacing: -0.05em;
+      color: rgba(12, 12, 11, 0.042);
+      white-space: nowrap;
+      user-select: none;
+      pointer-events: none;
+      will-change: transform;
+    }
+
+    .hero-inner {
+      position: relative;
+      z-index: 2;
+      max-width: 1100px;
+      width: 100%;
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+      align-items: center;
+      gap: 48px;
+    }
+
+    .hero-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 18px;
+    }
+
+    .hero-eyebrow i {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      display: inline-block;
+    }
+
+    .hero h1 {
+      margin: 0;
+      font-size: clamp(42px, 5.4vw, 72px);
+      line-height: 1.04;
+      letter-spacing: -0.035em;
+      font-weight: 800;
+    }
+
+    .hero h1 span {
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .hero-desc {
+      margin: 22px 0 32px;
+      font-size: 16px;
+      line-height: 1.7;
+      color: var(--muted);
+      max-width: 460px;
+    }
+
+    .hero-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .btn-main {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      text-decoration: none;
+      background: var(--ink);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 13px 24px;
+      border-radius: 999px;
+      transition: transform 0.25s var(--ease), box-shadow 0.25s ease;
+    }
+
+    .btn-main:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 28px rgba(12, 12, 11, 0.2);
+    }
+
+    .btn-outline {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      text-decoration: none;
+      color: var(--ink);
+      background: rgba(255, 255, 255, 0.72);
+      border: 1px solid var(--hairline);
+      font-size: 14px;
+      font-weight: 600;
+      padding: 13px 22px;
+      border-radius: 999px;
+      transition: background 0.2s ease, transform 0.25s var(--ease);
+    }
+
+    .btn-outline:hover {
+      background: #fff;
+      transform: translateY(-2px);
+    }
+
+    /* 右侧极简悬浮预览窗 */
+    .hero-preview {
+      position: relative;
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      border-radius: 26px;
+      padding: 20px;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.08);
+      will-change: transform;
+    }
+
+    .mock-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--hairline);
+      margin-bottom: 16px;
+    }
+
+    .mock-dots {
+      display: flex;
+      gap: 6px;
+    }
+
+    .mock-dots span {
+      width: 9px; height: 9px;
+      border-radius: 50%;
+      background: #e2e2dd;
+    }
+
+    .mock-pill {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      background: #f4f4f0;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    .mock-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .mock-cell {
+      aspect-ratio: 1 / 1;
+      border-radius: 14px;
+      background: #f3f3ef;
+      border: 1px solid var(--hairline);
+      position: relative;
+      overflow: hidden;
+      display: grid;
+      place-items: center;
+    }
+
+    .mock-cell.picked {
+      border: 2px solid var(--ink);
+      background: #ffffff;
+    }
+
+    .mock-cell .badge {
+      position: absolute;
+      bottom: 8px;
+      left: 8px;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(12, 12, 11, 0.82);
+      color: #fff;
+    }
+
+    .mock-cell .check {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: #fff;
+      font-size: 11px;
+      display: grid;
+      place-items: center;
+    }
+
+    .scroll-cue {
+      position: absolute;
+      bottom: 28px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .scroll-line {
+      width: 1px;
+      height: 36px;
+      background: linear-gradient(180deg, var(--ink), transparent);
+      animation: linePulse 2s ease-in-out infinite;
+    }
+
+    @keyframes linePulse {
+      0%, 100% { transform: scaleY(0.6); opacity: 0.4; }
+      50% { transform: scaleY(1); opacity: 1; }
+    }
+
+    /* ===== 核心：滚轮驱动黏性交互舞台（参考 catcursor.space 向下滑拉拽卡片 + NAIADE 焦距切换） ===== */
+    .tour-track {
+      position: relative;
+      height: 400vh;
+    }
+
+    .tour-stage {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      width: 100%;
+      overflow: hidden;
+      display: grid;
+      place-items: center;
+    }
+
+    /* 背景动态大字号章节编号 */
+    .stage-index {
+      position: absolute;
+      right: 6vw;
+      bottom: 8vh;
+      font-size: clamp(120px, 18vw, 240px);
+      font-weight: 900;
+      letter-spacing: -0.06em;
+      line-height: 0.85;
+      color: rgba(12, 12, 11, 0.045);
+      pointer-events: none;
+      user-select: none;
+    }
+
+    /* 牵引丝线层（连接滚动角色与当前被拉动的界面卡片） */
+    .tether-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 6;
+    }
+
+    /* 滚动牵引小熊猫「栗子」角色层（60fps 精灵帧动画） */
+    #scrollActor {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 112px;
+      height: 112px;
+      z-index: 12;
+      pointer-events: none;
+      will-change: transform;
+      display: grid;
+      place-items: center;
+    }
+
+    .actor-sprite {
+      width: 112px;
+      height: 112px;
+      background: url("redpanda-sprite.webp") 0 0 / 1344px 672px no-repeat;
+      filter: drop-shadow(0 12px 22px rgba(24, 16, 12, 0.16));
+      will-change: transform, background-position;
+    }
+
+    #scrollBall {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 28px;
+      height: 28px;
+      z-index: 13;
+      pointer-events: none;
+      background: url("yarnball-sprite.webp") 0 0 / 224px 28px no-repeat;
+      filter: drop-shadow(0 6px 12px rgba(18, 42, 34, 0.2));
+      will-change: transform, background-position;
+    }
+
+    /* 三幕场景卡片 */
+    .scene {
+      position: absolute;
+      width: min(1080px, calc(100% - 56px));
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+      align-items: center;
+      gap: 56px;
+      pointer-events: none;
+      opacity: 0;
+      will-change: transform, opacity;
+    }
+
+    .scene.reverse {
+      grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+    }
+
+    .scene.active {
+      pointer-events: auto;
+    }
+
+    .scene-window {
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      border-radius: 28px;
+      padding: 28px;
+      box-shadow: 0 24px 68px rgba(0, 0, 0, 0.085);
+      position: relative;
+      overflow: hidden;
+      will-change: transform;
+    }
+
+    .scene-copy {
+      will-change: transform, opacity;
+    }
+
+    .scene-kicker {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 14px;
+    }
+
+    .scene-copy h2 {
+      margin: 0 0 16px;
+      font-size: clamp(30px, 3.4vw, 48px);
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+      font-weight: 800;
+    }
+
+    .scene-copy p {
+      margin: 0;
+      font-size: 15.5px;
+      line-height: 1.75;
+      color: var(--muted);
+    }
+
+    .scene-pills {
+      margin-top: 24px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .scene-pill {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid var(--hairline);
+      color: var(--ink);
+    }
+
+    /* Scene 1 内部可视化：多链自动拆行去重 */
+    .url-stream {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .url-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: #f6f6f2;
+      border: 1px solid var(--hairline);
+      font-family: "Consolas", monospace;
+      font-size: 12.5px;
+      color: var(--ink);
+    }
+
+    .url-row .tag {
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #e8f8ef;
+      color: #058a44;
+    }
+
+    .url-row .tag.skip {
+      background: #f1f1ec;
+      color: var(--muted);
+    }
+
+    /* Scene 2 内部可视化：动态 1:1 焦距框（随滚动平移锁定主角） */
+    .crop-demo {
+      position: relative;
+      aspect-ratio: 16 / 9;
+      border-radius: 18px;
+      background: linear-gradient(125deg, #1b1b19 0%, #2d2d29 52%, #171715 100%);
+      overflow: hidden;
+    }
+
+    .crop-demo-subject {
+      position: absolute;
+      top: 50%;
+      left: 34%;
+      transform: translate(-50%, -50%);
+      width: 110px;
+      height: 110px;
+      border-radius: 26px;
+      background: linear-gradient(145deg, #ffffff 0%, #d8d8d0 100%);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.38);
+    }
+
+    .crop-demo-frame {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      aspect-ratio: 1 / 1;
+      border: 2px solid #ffffff;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.54);
+      left: 22%;
+      will-change: left;
+    }
+
+    .crop-demo-frame::after {
+      content: "1:1";
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      font-size: 11px;
+      font-weight: 800;
+      background: #ffffff;
+      color: #0c0c0b;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    /* Scene 3 内部可视化：按日归档卡片墙 */
+    .archive-days {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .day-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .day-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+
+    .day-tile {
+      aspect-ratio: 1 / 1;
+      border-radius: 14px;
+      background: #f3f3ef;
+      border: 1px solid var(--hairline);
+      display: flex;
+      align-items: flex-end;
+      padding: 8px;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    /* 底部极简进度指示点 */
+    .stage-dots {
+      position: absolute;
+      bottom: 30px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 8px;
+      z-index: 20;
+    }
+
+    .stage-dot {
+      width: 22px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(12, 12, 11, 0.16);
+      transition: width 0.3s var(--ease), background 0.3s ease;
+    }
+
+    .stage-dot.active {
+      width: 44px;
+      background: var(--ink);
+    }
+
+    /* ===== 底部下载与开源收尾 ===== */
+    .outro {
+      padding: 120px 28px 90px;
+      text-align: center;
+      max-width: 760px;
+      margin: 0 auto;
+    }
+
+    .outro h2 {
+      margin: 0 0 16px;
+      font-size: clamp(32px, 4vw, 52px);
+      letter-spacing: -0.03em;
+      line-height: 1.08;
+    }
+
+    .outro p {
+      margin: 0 0 32px;
+      font-size: 15.5px;
+      color: var(--muted);
+      line-height: 1.75;
+    }
+
+    .outro-foot {
+      margin-top: 64px;
+      padding-top: 24px;
+      border-top: 1px solid var(--hairline);
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    @media (max-width: 860px) {
+      .hero-inner,
+      .scene,
+      .scene.reverse {
+        grid-template-columns: 1fr;
+        gap: 28px;
+      }
+      #scrollActor,
+      .tether-svg {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="top-progress" id="topProgress"></div>
+
+  <header class="nav">
+    <a class="nav-brand" href="#top">
+      <img src="logo.png" alt="推图猫">
+      <span>推图猫 · TuituCat</span>
+    </a>
+    <nav class="nav-links">
+      <a class="nav-link" href="#tour">动效演示</a>
+      <a class="nav-link" href="https://github.com/852753951ldh-png/tuitucat" target="_blank" rel="noopener">GitHub</a>
+      <a class="nav-cta" href="https://github.com/852753951ldh-png/tuitucat/releases/latest" target="_blank" rel="noopener">下载 Windows 版</a>
+    </nav>
+  </header>
+
+  <section class="hero" id="top">
+    <div class="hero-watermark" id="heroWatermark">TUITUCAT</div>
+    <div class="hero-inner">
+      <div>
+        <div class="hero-eyebrow"><i></i>专注推特 / X GIF 动图 · Windows 单文件免安装</div>
+        <h1>推图猫<br><span>把推特 GIF 动图<br>一键变成微信表情</span></h1>
+        <p class="hero-desc">一次粘贴多条推特 / X 链接，自动去重展开全部 GIF 动图，拖动 1:1 焦距框锁定主角，按日期归档导出 ≤1MB 高清微信表情包，内置小熊猫「栗子」全程陪伴。</p>
+        <div class="hero-actions">
+          <a class="btn-main" href="https://github.com/852753951ldh-png/tuitucat/releases/latest" target="_blank" rel="noopener">下载免安装 .exe</a>
+          <a class="btn-outline" href="#tour">向下滚动体验交互 ↓</a>
+        </div>
+      </div>
+
+      <div class="hero-preview" id="heroPreview">
+        <div class="mock-topbar">
+          <div class="mock-dots"><span></span><span></span><span></span></div>
+          <span class="mock-pill">downloads \ 2026-12-30</span>
+        </div>
+        <div class="mock-grid">
+          <div class="mock-cell picked"><span class="check">✓</span><span class="badge">1:1 · 485 KB</span></div>
+          <div class="mock-cell picked"><span class="check">✓</span><span class="badge">1:1 · 758 KB</span></div>
+          <div class="mock-cell"><span class="badge">动图 · 568×312</span></div>
+          <div class="mock-cell"><span class="badge">动图 · 320×424</span></div>
+          <div class="mock-cell picked"><span class="check">✓</span><span class="badge">1:1 · 392 KB</span></div>
+          <div class="mock-cell"><span class="badge">图片 · 原图</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="scroll-cue">
+      <span>SCROLL</span>
+      <div class="scroll-line"></div>
+    </div>
+  </section>
+
+  <!-- 滚轮驱动三幕黏性舞台：丝线拉拽界面卡片切换（预留 #scrollActor 给用户自定义作品） -->
+  <section class="tour-track" id="tour">
+    <div class="tour-stage" id="tourStage">
+      <div class="stage-index" id="stageIndex">01</div>
+
+      <svg class="tether-svg" id="tetherSvg">
+        <path id="tetherPath" d="" fill="none" stroke="#c94b34" stroke-width="2" stroke-linecap="round" opacity="0.72"/>
+      </svg>
+
+      <!-- 滚动牵引小熊猫「栗子」与毛线球 -->
+      <div id="scrollActor" aria-hidden="true">
+        <div class="actor-sprite" id="actorSprite"></div>
+      </div>
+      <div id="scrollBall" aria-hidden="true"></div>
+
+      <!-- 第 1 幕：多链批量去重 -->
+      <article class="scene" id="scene0">
+        <div class="scene-window" id="win0">
+          <div class="url-stream">
+            <div class="url-row"><span>x.com/creator/status/21362680...</span><span class="tag">新提取 · 6 动图</span></div>
+            <div class="url-row"><span>x.com/artist/status/21361252...</span><span class="tag">新提取 · 2 动图</span></div>
+            <div class="url-row"><span>x.com/creator/status/21362680...</span><span class="tag skip">已提取 · 自动跳过</span></div>
+          </div>
+        </div>
+        <div class="scene-copy">
+          <div class="scene-kicker">01 / 多链批量提取</div>
+          <h2>紧贴无换行，<br>也能精准拆开去重</h2>
+          <p>一次粘贴整段分享文案或几十条链接，自动识别混合多图与引用推文；历史提取过的推文自动跳过，不重复浪费时间。</p>
+          <div class="scene-pills">
+            <span class="scene-pill">自动拆行</span>
+            <span class="scene-pill">跳过已提取</span>
+            <span class="scene-pill">支持 yt-dlp 回退</span>
+          </div>
+        </div>
+      </article>
+
+      <!-- 第 2 幕：1:1 焦距框裁剪 -->
+      <article class="scene reverse" id="scene1">
+        <div class="scene-copy">
+          <div class="scene-kicker">02 / 1:1 重点裁剪</div>
+          <h2>横屏竖屏，<br>一拖锁住画面主角</h2>
+          <p>默认导出 1:1 正方形微信表情；遇到 16:9 或 9:16 素材时，打开预览拖动 1:1 焦距框，搭配双遍调色板平滑压制到 1 MB 以内。</p>
+          <div class="scene-pills">
+            <span class="scene-pill">可视化拖动</span>
+            <span class="scene-pill">≤1MB 微信直传</span>
+            <span class="scene-pill">240–320px 清晰保真</span>
+          </div>
+        </div>
+        <div class="scene-window" id="win1">
+          <div class="crop-demo">
+            <div class="crop-demo-subject"></div>
+            <div class="crop-demo-frame" id="cropDemoFrame"></div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 第 3 幕：按日归档与历史表情墙 -->
+      <article class="scene" id="scene2">
+        <div class="scene-window" id="win2">
+          <div class="archive-days">
+            <div class="day-head"><span>今天 · 2026年12月30日</span><span>downloads\2026-12-30</span></div>
+            <div class="day-grid">
+              <div class="day-tile">485 KB</div>
+              <div class="day-tile">758 KB</div>
+              <div class="day-tile">375 KB</div>
+              <div class="day-tile">423 KB</div>
+            </div>
+            <div class="day-head"><span>2026年12月28日</span><span>downloads\2026-12-28</span></div>
+          </div>
+        </div>
+        <div class="scene-copy">
+          <div class="scene-kicker">03 / 按日归档 · 历史留档</div>
+          <h2>打开不再空荡，<br>随时定位拖进微信</h2>
+          <p>每次采收自动按日期建立子目录，本地持久化保存已存表情墙、提取历史与下载队列，纯本机运行零上传。</p>
+          <div class="scene-pills">
+            <span class="scene-pill">按日分目录</span>
+            <span class="scene-pill">已存表情墙</span>
+            <span class="scene-pill">127.0.0.1 本机安全</span>
+          </div>
+        </div>
+      </article>
+
+      <div class="stage-dots">
+        <span class="stage-dot active" data-dot="0"></span>
+        <span class="stage-dot" data-dot="1"></span>
+        <span class="stage-dot" data-dot="2"></span>
+      </div>
+    </div>
+  </section>
+
+  <section class="outro">
+    <h2>开源免费，双击即用。</h2>
+    <p>完全在你的 Windows 电脑本地运行，无广告、无账号绑定、无黑色命令行窗口。</p>
+    <div class="hero-actions" style="justify-content:center;">
+      <a class="btn-main" href="https://github.com/852753951ldh-png/tuitucat/releases/latest" target="_blank" rel="noopener">前往 GitHub Releases 下载</a>
+      <a class="btn-outline" href="https://github.com/852753951ldh-png/tuitucat" target="_blank" rel="noopener">查看开源源码</a>
+    </div>
+    <footer class="outro-foot">
+      <span>推图猫 · TuituCat（MIT License）</span>
+      <span>仅供个人学习与合理使用，请尊重原作者版权</span>
+    </footer>
+  </section>
+
+  <script>
+    (() => {
+      const topProgress = document.getElementById("topProgress");
+      const heroWatermark = document.getElementById("heroWatermark");
+      const heroPreview = document.getElementById("heroPreview");
+      const tourTrack = document.getElementById("tour");
+      const stageIndex = document.getElementById("stageIndex");
+      const scenes = [0, 1, 2].map((i) => document.getElementById(`scene${i}`));
+      const wins = [0, 1, 2].map((i) => document.getElementById(`win${i}`));
+      const dots = [...document.querySelectorAll(".stage-dot")];
+      const actor = document.getElementById("scrollActor");
+      const actorSprite = document.getElementById("actorSprite");
+      const scrollBall = document.getElementById("scrollBall");
+      const tetherPath = document.getElementById("tetherPath");
+      const cropDemoFrame = document.getElementById("cropDemoFrame");
+
+      let smoothTour = 0;
+      let targetTour = 0;
+      let smoothPage = 0;
+      let targetPage = 0;
+      let prevActorX = 0;
+      let facing = 1;
+      let runPhase = 0;
+      let ballSpin = 0;
+      let lastTime = performance.now();
+      let lastSpriteFrame = -1;
+      let lastBallFrame = -1;
+
+      const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+
+      function readScroll() {
+        const sy = window.scrollY || 0;
+        const maxPage = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+        targetPage = clamp(sy / maxPage);
+
+        const rect = tourTrack.getBoundingClientRect();
+        const span = Math.max(1, tourTrack.offsetHeight - window.innerHeight);
+        targetTour = clamp(-rect.top / span);
+      }
+
+      // 支持 URL 参数 ?p=0.5 直接定位到某一幕（方便预览检查）
+      const urlP = new URLSearchParams(window.location.search).get("p");
+      if (urlP !== null) {
+        const pv = clamp(parseFloat(urlP) || 0);
+        const targetY = tourTrack.offsetTop + pv * Math.max(1, tourTrack.offsetHeight - window.innerHeight);
+        window.scrollTo(0, targetY);
+        smoothTour = targetTour = pv;
+      }
+
+      function render(now) {
+        const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+        lastTime = now;
+
+        smoothPage = lerp(smoothPage, targetPage, 0.14);
+        smoothTour = lerp(smoothTour, targetTour, 0.11);
+
+        topProgress.style.transform = `scaleX(${smoothPage.toFixed(4)})`;
+
+        // Hero 视差
+        const heroOffset = Math.min(1, (window.scrollY || 0) / Math.max(1, window.innerHeight));
+        heroWatermark.style.transform = `translate(-50%, calc(-54% + ${(heroOffset * 90).toFixed(1)}px)) scale(${(1 + heroOffset * 0.08).toFixed(3)})`;
+        heroPreview.style.transform = `translate3d(0, ${(-heroOffset * 36).toFixed(1)}px, 0)`;
+
+        // 三幕滚轮编排（0..0.33, 0.33..0.66, 0.66..1.0）
+        const activeIdx = smoothTour < 0.34 ? 0 : smoothTour < 0.68 ? 1 : 2;
+        stageIndex.textContent = `0${activeIdx + 1}`;
+        dots.forEach((d, i) => d.classList.toggle("active", i === activeIdx));
+
+        const ranges = [
+          [0.0, 0.36],
+          [0.32, 0.70],
+          [0.66, 1.0],
+        ];
+
+        scenes.forEach((sc, i) => {
+          const [start, end] = ranges[i];
+          const mid = (start + end) * 0.5;
+          const half = (end - start) * 0.5;
+          const dist = Math.abs(smoothTour - mid) / half;
+          const alpha = clamp(1 - Math.max(0, dist - 0.45) / 0.55);
+          const dir = i % 2 === 0 ? -1 : 1;
+          const slideX = (smoothTour - mid) * 260 * dir;
+          const scale = 0.94 + alpha * 0.06;
+
+          sc.style.opacity = alpha.toFixed(3);
+          sc.style.transform = `translate3d(${slideX.toFixed(1)}px, 0, 0) scale(${scale.toFixed(3)})`;
+          sc.classList.toggle("active", i === activeIdx);
+        });
+
+        // Scene 2 内部 1:1 焦距框随滚轮平移锁定主角
+        const s2Local = clamp((smoothTour - 0.34) / 0.34);
+        cropDemoFrame.style.left = `${(10 + s2Local * 22).toFixed(2)}%`;
+
+        // 小熊猫「栗子」沿贝塞尔轨迹奔跑，并用毛线球与丝线牵引当前场景窗口
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const actorX = vw * (0.14 + 0.72 * (0.5 - 0.5 * Math.cos(smoothTour * Math.PI * 2)));
+        const actorY = vh * (0.78 - 0.13 * Math.sin(smoothTour * Math.PI));
+        const moveDx = actorX - prevActorX;
+        prevActorX = actorX;
+        if (Math.abs(moveDx) > 0.25) facing = moveDx > 0 ? 1 : -1;
+
+        const scrollSpeed = Math.abs(targetTour - smoothTour) * 40;
+        const isRunning = scrollSpeed > 0.08;
+        runPhase += dt * (isRunning ? Math.min(4.2, 1.4 + scrollSpeed * 2.2) : 0.42);
+        ballSpin += dt * (isRunning ? 2.6 : 0.5);
+
+        const frame = isRunning
+          ? 18 + (Math.floor(runPhase * 16) % 16)
+          : (Math.floor(runPhase * 18) % 18);
+        if (frame !== lastSpriteFrame) {
+          const col = frame % 12;
+          const row = Math.floor(frame / 12);
+          actorSprite.style.backgroundPosition = `${-col * 112}px ${-row * 112}px`;
+          lastSpriteFrame = frame;
+        }
+        actorSprite.style.transform = `scaleX(${facing})`;
+        actor.style.transform = `translate3d(${(actorX - 56).toFixed(1)}px, ${(actorY - 56).toFixed(1)}px, 0)`;
+
+        const ballX = actorX + facing * 46;
+        const ballY = actorY + 14;
+        const bFrame = Math.floor(ballSpin * 8) % 8;
+        if (bFrame !== lastBallFrame) {
+          scrollBall.style.backgroundPosition = `${-bFrame * 28}px 0px`;
+          lastBallFrame = bFrame;
+        }
+        scrollBall.style.transform = `translate3d(${(ballX - 14).toFixed(1)}px, ${(ballY - 14).toFixed(1)}px, 0)`;
+
+        const activeWin = wins[activeIdx];
+        const stageRect = document.getElementById("tourStage").getBoundingClientRect();
+        const winRect = activeWin.getBoundingClientRect();
+        const anchorX = activeIdx % 2 === 0 ? winRect.right - stageRect.left - 8 : winRect.left - stageRect.left + 8;
+        const anchorY = winRect.top - stageRect.top + winRect.height * 0.68;
+        const ctrlX = (ballX + anchorX) * 0.5;
+        const ctrlY = Math.max(ballY, anchorY) + 34;
+        tetherPath.setAttribute(
+          "d",
+          `M ${ballX.toFixed(1)} ${ballY.toFixed(1)} Q ${ctrlX.toFixed(1)} ${ctrlY.toFixed(1)} ${anchorX.toFixed(1)} ${anchorY.toFixed(1)}`
+        );
+
+        requestAnimationFrame(render);
+      }
+
+      // 暴露接口：收到用户的自定义作品后可直接注入到 #scrollActor
+      window.TuituCatShowcase = {
+        getActorElement: () => actor,
+        getProgress: () => smoothTour,
+      };
+
+      window.addEventListener("scroll", readScroll, { passive: true });
+      window.addEventListener("resize", readScroll, { passive: true });
+      readScroll();
+      requestAnimationFrame(render);
+    })();
+  </script>
+</body>
+</html>
