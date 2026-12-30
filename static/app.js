@@ -35,6 +35,8 @@
 
   const els = {
     envPill: $("envPill"),
+    envBanner: $("envBanner"),
+    envBannerText: $("envBannerText"),
     urlInput: $("urlInput"),
     detectedCount: $("detectedCount"),
     btnParse: $("btnParse"),
@@ -1707,13 +1709,25 @@
       els.envPill.textContent = "解析与动图引擎就绪";
       els.envPill.className = "env-pill ok";
       els.envPill.title = "yt-dlp 与 ffmpeg 均已就绪";
+      if (els.envBanner) els.envBanner.classList.add("hidden");
     } else {
       const missing = [];
-      if (!hasYtdlp) missing.push("yt-dlp");
-      if (!hasFfmpeg) missing.push("ffmpeg");
+      const tips = [];
+      if (!hasYtdlp) {
+        missing.push("yt-dlp");
+        tips.push("winget install yt-dlp.yt-dlp");
+      }
+      if (!hasFfmpeg) {
+        missing.push("ffmpeg");
+        tips.push("winget install Gyan.FFmpeg");
+      }
       els.envPill.textContent = `缺少 ${missing.join(" / ")}`;
       els.envPill.className = "env-pill warn";
       els.envPill.title = `请安装缺少的工具：${missing.join("、")}`;
+      if (els.envBanner && els.envBannerText) {
+        els.envBannerText.textContent = `未检测到 ${missing.join(" / ")}，可在 PowerShell 运行：${tips.join(" ； ")}（或将 exe 放到程序旁的 tools 文件夹）`;
+        els.envBanner.classList.remove("hidden");
+      }
     }
     els.settingsToolInfo.textContent = `yt-dlp：${hasYtdlp ? "已就绪" : "未找到"} · ffmpeg：${hasFfmpeg ? "已就绪" : "未找到"}`;
     syncToolbarAndDock();

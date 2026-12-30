@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 
 from app.config import (
     BASE_DIR,
+    RESOURCE_DIR,
     ensure_download_dir,
     get_ffmpeg_path,
     get_ytdlp_path,
@@ -35,7 +36,7 @@ from app.jobs import (
 )
 from app.parser import USER_AGENT, build_httpx_client, extract_urls, parse_single_url
 
-STATIC_DIR = BASE_DIR / "static"
+STATIC_DIR = RESOURCE_DIR / "static"
 
 # Optional native dialog hooks wired by main.py when running inside pywebview.
 native_hooks: dict[str, Callable[..., str | None]] = {}

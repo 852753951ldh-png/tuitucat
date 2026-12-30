@@ -5,11 +5,18 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import sys
 import threading
 from pathlib import Path
 from typing import Any
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+if getattr(sys, "frozen", False):
+    BASE_DIR = Path(sys.executable).resolve().parent
+    RESOURCE_DIR = Path(getattr(sys, "_MEIPASS", BASE_DIR))
+else:
+    BASE_DIR = Path(__file__).resolve().parent.parent
+    RESOURCE_DIR = BASE_DIR
+
 CONFIG_PATH = BASE_DIR / "config.json"
 HISTORY_PATH = BASE_DIR / "history.json"
 PARSE_HISTORY_PATH = BASE_DIR / "parse_history.json"
@@ -38,11 +45,17 @@ DEFAULT_CONFIG: dict[str, Any] = {
 
 
 def find_executable(name: str, env_var: str | None = None) -> str | None:
-    """Find an executable via an optional environment variable override or PATH."""
+    """Find an executable via env var override, portable tools/ dir, or PATH."""
     if env_var:
         override = str(os.environ.get(env_var) or "").strip()
         if override:
             candidate = Path(override)
+            if candidate.is_file():
+                return str(candidate)
+    exe_names = [f"{name}.exe", name] if os.name == "nt" else [name]
+    for folder in (BASE_DIR / "tools", BASE_DIR / "bin", BASE_DIR):
+        for exe_name in exe_names:
+            candidate = folder / exe_name
             if candidate.is_file():
                 return str(candidate)
     return shutil.which(name)

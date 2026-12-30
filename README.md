@@ -1,12 +1,15 @@
-# 推图猫 · 推特动图采收小栈
+<div align="center">
+  <img src="static/logo.png" width="96" alt="推图猫 Logo">
+  <h1>推图猫 · 推特动图采收小栈</h1>
+  <p><strong>多链批量采收 → 悬停预览挑图 → 拖动调 1:1 重点框 → 按日期自动归档 → 一键导出微信表情包</strong></p>
+  <p>
+    <a href="https://github.com/852753951ldh-png/tuitucat/releases/latest"><img src="https://img.shields.io/badge/下载-Windows%20免安装版%20(.exe)-07C160.svg" alt="下载 Windows 免安装版"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/协议-MIT-3776AB.svg" alt="MIT 协议"></a>
+    <img src="https://img.shields.io/badge/平台-Windows%2010%2F11-0078D6.svg" alt="Windows 10/11">
+  </p>
+</div>
 
-> **多链批量采收 → 悬停预览挑图 → 拖动调 1:1 重点框 → 按日期自动归档 → 一键导出微信表情包。**
-
-[![开源协议: MIT](https://img.shields.io/badge/协议-MIT-07C160.svg)](LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
-[![运行平台: Windows](https://img.shields.io/badge/平台-Windows-0078D6.svg)](#快速开始)
-
-X（推特）上的动图底层其实是无声循环视频，没法直接右键另存为微信表情。**推图猫**做成一个清爽趁手的本机小栈：一次丢进好多条链接，先看先挑、想裁哪就拖哪、收过的自动按日期分好文件夹，每次打开都能看到之前存下的表情墙，不再空荡荡。
+X（推特）上的动图底层其实是无声循环视频，没法直接右键另存为微信表情。**推图猫**做成一个清爽趁手的本机小栈：**有独立猫猫图标、无黑色命令行窗口**，一次丢进好多条链接，先看先挑、想裁哪就拖哪、收过的自动按日期分好文件夹，每次打开都能看到之前存下的表情墙。
 
 ```mermaid
 flowchart LR
@@ -15,6 +18,25 @@ flowchart LR
     C --> D["按日期归档导出\n（downloads/2026-12-30）"]
     D --> E["定位拖进微信\n（添加为动态表情）"]
 ```
+
+---
+
+## 直接下载（推荐给朋友 · 免装 Python）
+
+前往右侧 **[Releases 最新发布页](https://github.com/852753951ldh-png/tuitucat/releases/latest)** 下载 `TuituCat-v1.0.0-win64.zip`，解压后直接双击 **`推图猫.exe`** 即可使用：
+
+- **自带猫猫图标**（程序图标、任务栏、浏览器标签页统一）
+- **完全无黑色命令行窗口**（GUI 子系统构建）
+- **免安装、绿色便携**（下载的表情、偏好设置与历史记录均保存在 `推图猫.exe` 同目录）
+
+> **首次运行提示：**
+> 1. **转换动图需要 `ffmpeg`，备用解析需要 `yt-dlp`**：打开程序如果顶部出现黄色提示条，在 PowerShell 运行：
+>    ```powershell
+>    winget install yt-dlp.yt-dlp
+>    winget install Gyan.FFmpeg
+>    ```
+>    也可以直接把 `ffmpeg.exe` / `ffprobe.exe` / `yt-dlp.exe` 放到 `推图猫.exe` 旁边的 **`tools\`** 文件夹里（免改系统环境变量）。
+> 2. **Windows SmartScreen 提示**：由于开源个人软件未购买商业代码签名证书，首次双击若提示「Windows 已保护你的电脑」，点 **「更多信息」→「仍要运行」** 即可。Release 页附带 `SHA256` 校验值，源码完全公开，也可以自己用 `打包程序.bat` 重新构建。
 
 ---
 
@@ -39,48 +61,29 @@ flowchart LR
 
 ---
 
-## 环境准备
+## 从源码运行与自己打包
 
-1. **Python 3.10+**（安装时记得勾选 `Add Python to PATH`）
-2. **yt-dlp** 与 **ffmpeg**（加入系统 `PATH`，或通过环境变量 `YTDLP_PATH` / `FFMPEG_PATH` / `FFPROBE_PATH` 指定）
-
-Windows 推荐使用 `winget` 安装：
-
-```powershell
-winget install yt-dlp.yt-dlp
-winget install Gyan.FFmpeg
-```
-
----
-
-## 快速开始
-
-### 1. 获取项目
+### 1. 克隆项目
 
 ```powershell
 git clone https://github.com/852753951ldh-png/tuitucat.git
 cd tuitucat
 ```
 
-也可以在仓库页面点击绿色 **`Code → Download ZIP`** 解压使用。
-
 ### 2. 安装依赖
 
-- 双击 **`安装依赖.bat`**（自动安装 Python 依赖，并检测 `yt-dlp` / `ffmpeg` 是否就绪）
-- 或者手动运行：
-
-```powershell
-python -m pip install -r requirements.txt
-```
+- 双击 **`安装依赖.bat`**，或手动执行：
+  ```powershell
+  python -m pip install -r requirements.txt
+  ```
 
 ### 3. 启动小栈
 
-- **桌面窗口模式（推荐）**：直接双击 **`启动工具.bat`**（自动使用 `pywebview` 打开独立窗口，异常时自动回退浏览器）
-- **浏览器模式**：
+- 双击 **`启动工具.bat`**（自动用 `pythonw` 启动桌面窗口），或终端运行 `python main.py --browser`。
 
-```powershell
-python main.py --browser
-```
+### 4. 自己打包单文件 `.exe`
+
+- 双击 **`打包程序.bat`**（自动调用 PyInstaller），生成带图标、无黑框的 `dist\推图猫.exe`。
 
 ---
 
@@ -111,21 +114,24 @@ python main.py --browser
 
 ```text
 .
-├── main.py                # 入口（本地 FastAPI + pywebview 桌面窗口）
+├── main.py                # 入口（适配源码与 PyInstaller 打包模式）
+├── build_exe.py           # 单文件无黑框 Windows .exe 构建脚本
 ├── app/
-│   ├── config.py          # 偏好配置与工具路径查找（PATH / 环境变量）
+│   ├── config.py          # 偏好配置与工具路径查找（env / tools/ / PATH）
 │   ├── parser.py          # 多链拆分去重、fxtwitter 与 yt-dlp 解析
 │   ├── converter.py       # ffmpeg 调色板转换、平滑压制、1:1 焦点裁剪
 │   ├── jobs.py            # 按日期保存、提取/已存历史持久化与并发队列
 │   └── server.py          # FastAPI 接口与本机同源安全防护
 ├── static/
+│   ├── logo.png / .ico    # 推图猫统一应用图标
 │   ├── index.html         # 界面结构
 │   ├── styles.css         # 清爽暖色主题样式
 │   └── app.js             # 采收交互、表情墙、提取历史、1:1 绿框拖动
 ├── config.example.json    # 默认配置示例
 ├── requirements.txt       # Python 依赖清单
 ├── 安装依赖.bat            # Windows 一键装依赖与环境检测
-├── 启动工具.bat            # Windows 桌面端启动脚本
+├── 打包程序.bat            # Windows 一键构建单文件 .exe
+├── 启动工具.bat            # Windows 源码桌面端启动脚本
 ├── SECURITY.md            # 安全与隐私说明
 └── LICENSE                # MIT 开源协议
 ```

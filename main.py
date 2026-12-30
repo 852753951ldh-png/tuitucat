@@ -13,14 +13,16 @@ from pathlib import Path
 
 import uvicorn
 
-BASE_DIR = Path(__file__).resolve().parent
-if str(BASE_DIR) not in sys.path:
-    sys.path.insert(0, str(BASE_DIR))
+if not getattr(sys, "frozen", False):
+    _src_root = Path(__file__).resolve().parent
+    if str(_src_root) not in sys.path:
+        sys.path.insert(0, str(_src_root))
 
-from app.config import ensure_download_dir
+from app.config import BASE_DIR, RESOURCE_DIR, ensure_download_dir
 from app.server import app, native_hooks
 
 LOG_PATH = BASE_DIR / "app.log"
+ICON_PATH = RESOURCE_DIR / "static" / "logo.ico"
 
 
 def _log(msg: str) -> None:
@@ -38,7 +40,7 @@ def _find_free_port(host: str = "127.0.0.1") -> int:
         return int(sock.getsockname()[1])
 
 
-def _wait_for_server(host: str, port: int, timeout: float = 10.0) -> None:
+def _wait_for_server(host: str, port: int, timeout: float = 12.0) -> None:
     deadline = time.time() + timeout
     while time.time() < deadline:
         try:
@@ -49,7 +51,7 @@ def _wait_for_server(host: str, port: int, timeout: float = 10.0) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="推图猫 - 推特动图批量下载器")
+    parser = argparse.ArgumentParser(description="推图猫 - 推特动图采收小栈")
     parser.add_argument("--browser", action="store_true", help="强制使用系统浏览器打开")
     parser.add_argument("--port", type=int, default=0, help="指定监听端口（默认自动选择）")
     parser.add_argument("--no-open", action="store_true", help="仅启动本地服务，不打开窗口")
@@ -60,12 +62,20 @@ def main() -> int:
     port = args.port or _find_free_port(host)
     url = f"http://{host}:{port}"
 
-    config = uvicorn.Config(app, host=host, port=port, log_level="warning", access_log=False)
+    # log_config=None avoids uvicorn trying to inspect sys.stdout.isatty() in --noconsole builds.
+    config = uvicorn.Config(
+        app,
+        host=host,
+        port=port,
+        log_level="warning",
+        access_log=False,
+        log_config=None,
+    )
     server = uvicorn.Server(config)
     server_thread = threading.Thread(target=server.run, daemon=True)
     server_thread.start()
     _wait_for_server(host, port)
-    _log(f"Server started at {url}")
+    _log(f"Server started at {url} (frozen={getattr(sys, 'frozen', False)})")
 
     if args.no_open:
         try:
@@ -81,13 +91,13 @@ def main() -> int:
             import webview
 
             window = webview.create_window(
-                "推图猫 · 推特动图批量下载器",
+                "推图猫 · 推特动图采收小栈",
                 url,
                 width=1260,
                 height=840,
                 min_size=(920, 620),
                 text_select=True,
-                background_color="#F6F7F9",
+                background_color="#F6F6F2",
             )
 
             def _choose_folder(initial: str = "") -> str | None:
@@ -110,14 +120,18 @@ def main() -> int:
 
             native_hooks["choose_folder"] = _choose_folder
             native_hooks["choose_file"] = _choose_file
-            webview.start(gui="edgechromium")
+            start_kwargs: dict[str, object] = {"gui": "edgechromium"}
+            if ICON_PATH.is_file():
+                start_kwargs["icon"] = str(ICON_PATH)
+            webview.start(**start_kwargs)
             server.should_exit = True
             return 0
         except Exception as exc:
             _log(f"pywebview fallback to browser: {exc}\n{traceback.format_exc()}")
 
     webbrowser.open(url)
-    print(f"推图猫已启动：{url}（关闭此窗口可退出程序）")
+    if sys.stdout is not None:
+        print(f"推图猫已启动：{url}（关闭此窗口可退出程序）")
     try:
         while server_thread.is_alive():
             time.sleep(0.5)
