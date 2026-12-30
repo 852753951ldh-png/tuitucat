@@ -593,6 +593,37 @@
       stats.appendChild(chip);
     }
     banner.append(bLeft, stats);
+    // 纸贴互动推图猫吉祥物（眼球跟随鼠标、点击摸头冒爱心）
+    const mascotWrap = document.createElement("div");
+    mascotWrap.className = "welcome-mascot-wrap";
+    mascotWrap.title = "点我摸摸猫头";
+    mascotWrap.innerHTML = `
+      <div class="mascot-mat"></div>
+      <div class="mascot-mood-bubble">喵~</div>
+      <div class="mascot-zzz">Zzz</div>
+      <svg class="mascot-svg" viewBox="0 0 110 100" fill="none" aria-hidden="true">
+        <path class="mascot-tail" d="M76 74C92 72 99 61 95 49" stroke="#ffffff" stroke-width="14" stroke-linecap="round"/>
+        <path class="mascot-tail" d="M76 74C92 72 99 61 95 49" stroke="#07c160" stroke-width="8" stroke-linecap="round"/>
+        <path d="M24 38L20 13L42 25C46.4 23.2 51.6 23.2 56 25L78 13L74 38C80.5 45.2 83 54.4 81 64.5C78.2 79 65.5 87 49 87C32.5 87 19.8 79 17 64.5C15 54.4 17.5 45.2 24 38Z" fill="#07c160" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>
+        <path d="M29 33L26.5 19.5L39.5 26.8Z" fill="#ffd2be"/>
+        <path d="M69 33L71.5 19.5L58.5 26.8Z" fill="#ffd2be"/>
+        <ellipse cx="36" cy="54" rx="7.6" ry="8.2" fill="#ffffff"/>
+        <ellipse cx="62" cy="54" rx="7.6" ry="8.2" fill="#ffffff"/>
+        <g class="mascot-pupil">
+          <circle cx="36" cy="54" r="4.6" fill="#133325"/>
+          <circle cx="34.4" cy="52" r="1.8" fill="#ffffff"/>
+        </g>
+        <g class="mascot-pupil">
+          <circle cx="62" cy="54" r="4.6" fill="#133325"/>
+          <circle cx="60.4" cy="52" r="1.8" fill="#ffffff"/>
+        </g>
+        <ellipse cx="26" cy="64" rx="5.5" ry="3.2" fill="#ff9f86" opacity="0.82"/>
+        <ellipse cx="72" cy="64" rx="5.5" ry="3.2" fill="#ff9f86" opacity="0.82"/>
+        <rect x="46" y="59" width="6" height="4.4" rx="2.2" fill="#ff6b35"/>
+        <path d="M43 65.5Q46 69.5 49 65.5Q52 69.5 55 65.5" stroke="#133325" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+      </svg>
+    `;
+    banner.appendChild(mascotWrap);
     els.homeOverview.appendChild(banner);
 
     // 最近已存动图精选
@@ -1142,6 +1173,7 @@
     }
 
     state.parsing = true;
+    window.dispatchEvent(new CustomEvent("tuitucat:state", { detail: { state: "parsing" } }));
     els.btnParse.disabled = true;
     els.parseSpinner.classList.remove("hidden");
     els.parseIcon.classList.add("hidden");
@@ -1204,6 +1236,7 @@
       toast(err.message, "err");
     } finally {
       state.parsing = false;
+      window.dispatchEvent(new CustomEvent("tuitucat:state", { detail: { state: "idle" } }));
       els.btnParse.disabled = false;
       els.parseSpinner.classList.add("hidden");
       els.parseIcon.classList.remove("hidden");
@@ -1643,8 +1676,10 @@
             toast(`采收完成：${latest.done} 成功，${latest.errors} 失败`, "err");
           } else {
             toast(`全部收好！已保存到 ${shortPath(latest.download_dir)}`, "ok");
+            window.dispatchEvent(new CustomEvent("tuitucat:celebrate"));
           }
         }
+        window.dispatchEvent(new CustomEvent("tuitucat:state", { detail: { state: "idle" } }));
         loadDownloadHistory();
         loadParseHistory();
         stopPolling();
@@ -1681,6 +1716,7 @@
         }),
       });
       toast(`已加入下载队列（${ids.length} 项）`, "ok");
+      window.dispatchEvent(new CustomEvent("tuitucat:state", { detail: { state: "downloading" } }));
       openDrawer();
       startPolling();
     } catch (err) {

@@ -6,7 +6,8 @@
   <title>推图猫 · 推特动图采收小栈</title>
   <link rel="icon" type="image/png" href="/static/logo.png">
   <link rel="shortcut icon" href="/static/logo.ico">
-  <link rel="stylesheet" href="/static/styles.css?v=4">
+  <link rel="stylesheet" href="/static/styles.css?v=5">
+  <link rel="stylesheet" href="/static/motion.css?v=5">
 </head>
 <body>
   <div class="app-shell">
@@ -27,6 +28,10 @@
       </div>
 
       <div class="topbar-actions">
+        <button class="motion-toggle active" id="btnToggleMotion" type="button" title="点击暂停猫爪跟随与微动效">
+          <span class="paw-dot" aria-hidden="true">🐾</span>
+          <span class="motion-label">猫爪动效</span>
+        </button>
         <button class="btn btn-ghost" id="btnOpenFolder" type="button" title="打开保存目录">
           <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.8l1.6 2H16a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9Z"/>
@@ -384,6 +389,7 @@
   <!-- 轻提示 -->
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
-  <script src="/static/app.js?v=4"></script>
+  <script src="/static/app.js?v=5"></script>
+  <script src="/static/motion.js?v=5"></script>
 </body>
 </html>
