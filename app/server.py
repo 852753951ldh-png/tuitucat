@@ -5,6 +5,7 @@ from __future__ import annotations
 import mimetypes
 import os
 import subprocess
+import time
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -25,7 +26,13 @@ from app.config import (
     load_config,
     save_config,
 )
-from app.jobs import history_store, job_manager, media_registry
+from app.jobs import (
+    canonical_parse_key,
+    history_store,
+    job_manager,
+    media_registry,
+    parse_history_store,
+)
 from app.parser import USER_AGENT, build_httpx_client, extract_urls, parse_single_url
 
 STATIC_DIR = BASE_DIR / "static"
@@ -71,6 +78,16 @@ async def localhost_origin_guard(request: Request, call_next: Any) -> Response:
 class ParseRequest(BaseModel):
     text: str = ""
     urls: list[str] = Field(default_factory=list)
+    skip_duplicates: bool = True
+    force: bool = False
+
+
+class LoadHistoryRequest(BaseModel):
+    key_hashes: list[str] = Field(default_factory=list)
+
+
+class EntryIdRequest(BaseModel):
+    entry_id: str = ""
 
 
 class DownloadRequest(BaseModel):
@@ -81,6 +98,7 @@ class DownloadRequest(BaseModel):
     square_mode: str | None = None
     crop_map: dict[str, dict[str, float]] = Field(default_factory=dict)
     photo_to_gif: bool | None = None
+    folder_by_date: bool | None = None
     subfolder_per_tweet: bool | None = None
     max_gif_seconds: int | None = None
     download_dir: str | None = None
@@ -107,7 +125,23 @@ class ConfigUpdateRequest(BaseModel):
     default_fps: int | None = None
     square_mode: str | None = None
     photo_to_gif: bool | None = None
+    folder_by_date: bool | None = None
     subfolder_per_tweet: bool | None = None
+    skip_extracted: bool | None = None
+
+
+def _config_response(cfg: dict[str, Any], include_desktop: bool = False) -> dict[str, Any]:
+    out = {
+        **cfg,
+        "ytdlp_path": get_ytdlp_path() or "",
+        "ffmpeg_path": get_ffmpeg_path() or "",
+        "history_count": history_store.count(),
+        "parse_history_count": parse_history_store.count(),
+        "today_folder": time.strftime("%Y-%m-%d"),
+    }
+    if include_desktop:
+        out["desktop_mode"] = "choose_folder" in native_hooks
+    return out
 
 
 @app.get("/api/health")
@@ -117,19 +151,13 @@ def api_health() -> dict[str, Any]:
         "ytdlp": bool(get_ytdlp_path()),
         "ffmpeg": bool(get_ffmpeg_path()),
         "history_count": history_store.count(),
+        "parse_history_count": parse_history_store.count(),
     }
 
 
 @app.get("/api/config")
 def api_get_config() -> dict[str, Any]:
-    cfg = load_config()
-    return {
-        **cfg,
-        "ytdlp_path": get_ytdlp_path() or "",
-        "ffmpeg_path": get_ffmpeg_path() or "",
-        "history_count": history_store.count(),
-        "desktop_mode": "choose_folder" in native_hooks,
-    }
+    return _config_response(load_config(), include_desktop=True)
 
 
 @app.post("/api/config")
@@ -138,12 +166,7 @@ def api_update_config(body: ConfigUpdateRequest) -> dict[str, Any]:
     if "download_dir" in updates and updates["download_dir"].strip():
         ensure_download_dir(updates["download_dir"].strip())
     cfg = save_config(updates)
-    return {
-        **cfg,
-        "ytdlp_path": get_ytdlp_path() or "",
-        "ffmpeg_path": get_ffmpeg_path() or "",
-        "history_count": history_store.count(),
-    }
+    return _config_response(cfg)
 
 
 @app.post("/api/extract-urls")
@@ -152,60 +175,111 @@ def api_extract_urls(body: ParseRequest) -> dict[str, Any]:
     return {"urls": urls, "count": len(urls)}
 
 
+def _register_group_response(group: dict[str, Any]) -> dict[str, Any]:
+    registered_items = []
+    for item in group.get("items") or []:
+        item_id = media_registry.register(item)
+        registered_items.append(
+            {
+                "item_id": item_id,
+                "index": item["index"],
+                "media_type": item["media_type"],
+                "width": item.get("width"),
+                "height": item.get("height"),
+                "duration": item.get("duration"),
+                "ext": item.get("ext"),
+                "alt_text": item.get("alt_text") or "",
+                "thumb_url": f"/api/thumb/{item_id}",
+                "preview_url": f"/api/preview/{item_id}",
+                "downloaded": history_store.has(str(item["media_url"])),
+            }
+        )
+    avatar_endpoint = ""
+    if group.get("avatar_url"):
+        avatar_id = media_registry.register(
+            {
+                "media_type": "photo",
+                "media_url": group["avatar_url"],
+                "thumb_url": group["avatar_url"],
+            }
+        )
+        avatar_endpoint = f"/api/thumb/{avatar_id}"
+    key = str(group.get("key") or canonical_parse_key(str(group.get("canonical_url") or group.get("input_url") or "")))
+    return {
+        "ok": True,
+        "key": key,
+        "key_hash": group.get("key_hash") or "",
+        "input_url": group.get("input_url") or "",
+        "canonical_url": group.get("canonical_url") or group.get("input_url") or "",
+        "platform": group.get("platform") or "x",
+        "tweet_id": group.get("tweet_id") or "",
+        "author_name": group.get("author_name") or "未知作者",
+        "author_handle": group.get("author_handle") or "",
+        "avatar_url": avatar_endpoint,
+        "text": group.get("text") or "",
+        "source_note": group.get("source_note") or "",
+        "parser": group.get("parser") or "",
+        "date": group.get("date") or time.strftime("%Y-%m-%d"),
+        "time_text": group.get("time_text") or "",
+        "items": registered_items,
+    }
+
+
 @app.post("/api/parse")
 def api_parse(body: ParseRequest) -> dict[str, Any]:
-    urls = list(body.urls) if body.urls else extract_urls(body.text)
-    if not urls:
-        raise HTTPException(status_code=400, detail="没有识别到有效的链接，请粘贴推特/X 推文链接")
+    raw_urls = list(body.urls) if body.urls else extract_urls(body.text)
+    if not raw_urls:
+        raise HTTPException(status_code=400, detail="没有识别到有效链接，请粘贴推特/X 推文链接")
+
+    unique_urls: list[str] = []
+    seen_batch: set[str] = set()
+    for url in raw_urls:
+        key = canonical_parse_key(url)
+        if key not in seen_batch:
+            seen_batch.add(key)
+            unique_urls.append(url)
+
+    skipped: list[dict[str, str]] = []
+    to_parse: list[str] = []
+    should_skip = bool(body.skip_duplicates and not body.force)
+    for url in unique_urls:
+        key = canonical_parse_key(url)
+        if should_skip and parse_history_store.has_key(key):
+            existing = parse_history_store.get_by_key(key) or {}
+            skipped.append(
+                {
+                    "url": url,
+                    "key_hash": str(existing.get("key_hash") or ""),
+                    "author_name": str(existing.get("author_name") or ""),
+                    "author_handle": str(existing.get("author_handle") or ""),
+                }
+            )
+        else:
+            to_parse.append(url)
+
+    if not to_parse:
+        return {
+            "results": [],
+            "skipped": skipped,
+            "summary": {
+                "links": len(unique_urls),
+                "succeeded": 0,
+                "failed": 0,
+                "skipped": len(skipped),
+                "total_items": 0,
+                "total_gifs": 0,
+                "parse_history_count": parse_history_store.count(),
+            },
+        }
 
     cfg = load_config()
-    max_workers = min(len(urls), cfg["parse_concurrency"])
+    max_workers = min(len(to_parse), cfg["parse_concurrency"])
 
     def _run_one(url: str) -> dict[str, Any]:
         try:
             group = parse_single_url(url, cfg)
-            registered_items = []
-            for item in group["items"]:
-                item_id = media_registry.register(item)
-                registered_items.append(
-                    {
-                        "item_id": item_id,
-                        "index": item["index"],
-                        "media_type": item["media_type"],
-                        "width": item.get("width"),
-                        "height": item.get("height"),
-                        "duration": item.get("duration"),
-                        "ext": item.get("ext"),
-                        "alt_text": item.get("alt_text") or "",
-                        "thumb_url": f"/api/thumb/{item_id}",
-                        "preview_url": f"/api/preview/{item_id}",
-                        "downloaded": history_store.has(str(item["media_url"])),
-                    }
-                )
-            avatar_endpoint = ""
-            if group.get("avatar_url"):
-                avatar_id = media_registry.register(
-                    {
-                        "media_type": "photo",
-                        "media_url": group["avatar_url"],
-                        "thumb_url": group["avatar_url"],
-                    }
-                )
-                avatar_endpoint = f"/api/thumb/{avatar_id}"
-            return {
-                "ok": True,
-                "input_url": group["input_url"],
-                "canonical_url": group["canonical_url"],
-                "platform": group["platform"],
-                "tweet_id": group["tweet_id"],
-                "author_name": group["author_name"],
-                "author_handle": group["author_handle"],
-                "avatar_url": avatar_endpoint,
-                "text": group["text"],
-                "source_note": group.get("source_note") or "",
-                "parser": group.get("parser") or "",
-                "items": registered_items,
-            }
+            saved = parse_history_store.record(group)
+            return _register_group_response(saved)
         except Exception as exc:
             return {
                 "ok": False,
@@ -215,18 +289,21 @@ def api_parse(body: ParseRequest) -> dict[str, Any]:
             }
 
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
-        results = list(pool.map(_run_one, urls))
+        results = list(pool.map(_run_one, to_parse))
 
     total_items = sum(len(r["items"]) for r in results if r["ok"])
     total_gifs = sum(1 for r in results if r["ok"] for i in r["items"] if i["media_type"] == "gif")
     return {
         "results": results,
+        "skipped": skipped,
         "summary": {
-            "links": len(urls),
+            "links": len(unique_urls),
             "succeeded": sum(1 for r in results if r["ok"]),
             "failed": sum(1 for r in results if not r["ok"]),
+            "skipped": len(skipped),
             "total_items": total_items,
             "total_gifs": total_gifs,
+            "parse_history_count": parse_history_store.count(),
         },
     }
 
@@ -439,6 +516,101 @@ def api_open_url(body: OpenUrlRequest) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail="无效链接")
     webbrowser.open(body.url.strip())
     return {"ok": True}
+
+
+@app.post("/api/jobs/clear")
+def api_clear_jobs() -> dict[str, Any]:
+    job_manager.clear_jobs()
+    return {"ok": True}
+
+
+@app.get("/api/parse-history")
+def api_list_parse_history() -> dict[str, Any]:
+    records = parse_history_store.list_recent(limit=120)
+    out = []
+    for rec in records:
+        items = rec.get("items") or []
+        avatar_endpoint = ""
+        if rec.get("avatar_url"):
+            avatar_id = media_registry.register(
+                {
+                    "media_type": "photo",
+                    "media_url": rec["avatar_url"],
+                    "thumb_url": rec["avatar_url"],
+                }
+            )
+            avatar_endpoint = f"/api/thumb/{avatar_id}"
+        thumbs = []
+        for it in items[:4]:
+            tid = media_registry.register(it)
+            thumbs.append({"thumb_url": f"/api/thumb/{tid}", "media_type": it.get("media_type") or "photo"})
+        downloaded_cnt = sum(1 for it in items if history_store.has(str(it.get("media_url") or "")))
+        out.append(
+            {
+                "key_hash": rec.get("key_hash") or "",
+                "canonical_url": rec.get("canonical_url") or "",
+                "author_name": rec.get("author_name") or "未知作者",
+                "author_handle": rec.get("author_handle") or "",
+                "avatar_url": avatar_endpoint,
+                "text": rec.get("text") or "",
+                "date": rec.get("date") or "",
+                "time_text": rec.get("time_text") or "",
+                "parsed_at": int(rec.get("parsed_at") or 0),
+                "total": len(items),
+                "gif_count": sum(1 for it in items if it.get("media_type") == "gif"),
+                "video_count": sum(1 for it in items if it.get("media_type") == "video"),
+                "photo_count": sum(1 for it in items if it.get("media_type") == "photo"),
+                "downloaded_count": downloaded_cnt,
+                "thumbs": thumbs,
+            }
+        )
+    return {"records": out, "count": parse_history_store.count()}
+
+
+@app.post("/api/parse-history/load")
+def api_load_parse_history(body: LoadHistoryRequest) -> dict[str, Any]:
+    groups = []
+    for key_hash in body.key_hashes:
+        rec = parse_history_store.get_by_hash(key_hash)
+        if rec:
+            groups.append(_register_group_response(rec))
+    return {"results": groups}
+
+
+@app.delete("/api/parse-history/{key_hash}")
+def api_delete_parse_history(key_hash: str) -> dict[str, Any]:
+    ok = parse_history_store.delete_by_hash(key_hash)
+    return {"ok": ok, "count": parse_history_store.count()}
+
+
+@app.post("/api/parse-history/clear")
+def api_clear_parse_history() -> dict[str, Any]:
+    parse_history_store.clear()
+    return {"ok": True, "count": 0}
+
+
+@app.get("/api/download-history")
+def api_list_download_history() -> dict[str, Any]:
+    items = history_store.list_entries(limit=160)
+    return {
+        "items": items,
+        "count": history_store.count(),
+        "existing_count": sum(1 for x in items if x["exists"]),
+    }
+
+
+@app.get("/api/history-file/{entry_id}")
+def api_history_file(entry_id: str) -> FileResponse:
+    path = history_store.find_file(entry_id)
+    if not path:
+        raise HTTPException(status_code=404, detail="文件不存在或已移动")
+    return FileResponse(path)
+
+
+@app.post("/api/download-history/delete")
+def api_delete_download_history(body: EntryIdRequest) -> dict[str, Any]:
+    ok = history_store.delete_entry(body.entry_id.strip())
+    return {"ok": ok, "count": history_store.count()}
 
 
 @app.post("/api/history/clear")

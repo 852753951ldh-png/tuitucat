@@ -1,6 +1,8 @@
 # Local downloaded media and runtime state (privacy & copyright)
 downloads/
 history.json
+parse_history.json
+jobs.json
 config.json
 app.log
 *.log

@@ -1,7 +1,8 @@
-"""In-memory media registry, download history, and threaded batch download job runner."""
+"""In-memory media registry, persistent download/parse history, and batch job runner."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 import sys
@@ -13,9 +14,16 @@ from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlunparse
 
-from app.config import HISTORY_PATH, ensure_download_dir, get_ytdlp_path, load_config
+from app.config import (
+    HISTORY_PATH,
+    JOBS_HISTORY_PATH,
+    PARSE_HISTORY_PATH,
+    ensure_download_dir,
+    get_ytdlp_path,
+    load_config,
+)
 from app.converter import (
     convert_photo_to_gif,
     convert_photo_to_square_image,
@@ -23,7 +31,7 @@ from app.converter import (
     sanitize_filename,
     unique_output_path,
 )
-from app.parser import _build_ytdlp_common_args, build_httpx_client
+from app.parser import X_STATUS_PATTERN, _build_ytdlp_common_args, build_httpx_client
 
 PRESET_SETTINGS: dict[str, dict[str, Any]] = {
     "wechat_1m": {"to_gif": True, "keep_original": False, "max_bytes": 1_000_000},
@@ -40,10 +48,36 @@ def _subprocess_kwargs() -> dict[str, Any]:
     return {}
 
 
+def _short_hash(text: str) -> str:
+    return hashlib.sha1(text.encode("utf-8", errors="ignore")).hexdigest()[:16]
+
+
+def canonical_parse_key(url: str) -> str:
+    """Return a stable deduplication key for any tweet or web URL."""
+    clean = (url or "").strip()
+    x_match = X_STATUS_PATTERN.match(clean)
+    if x_match:
+        return f"x:{x_match.group(2)}"
+    parsed = urlparse(clean)
+    return urlunparse((parsed.scheme.lower(), parsed.netloc.lower(), parsed.path, "", parsed.query, ""))
+
+
+def _format_date(ts: int) -> str:
+    if not ts:
+        return time.strftime("%Y-%m-%d")
+    return time.strftime("%Y-%m-%d", time.localtime(ts))
+
+
+def _format_datetime(ts: int) -> str:
+    if not ts:
+        return ""
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(ts))
+
+
 class MediaRegistry:
     """Thread-safe bounded registry so preview proxy endpoints only serve parsed URLs."""
 
-    def __init__(self, max_items: int = 2500) -> None:
+    def __init__(self, max_items: int = 3000) -> None:
         self._lock = threading.Lock()
         self._items: OrderedDict[str, dict[str, Any]] = OrderedDict()
         self._max_items = max_items
@@ -65,7 +99,7 @@ class MediaRegistry:
 
 
 class HistoryStore:
-    """Persists downloaded media URLs/keys to flag already-downloaded cards."""
+    """Persists downloaded media URLs and local output metadata."""
 
     def __init__(self, path: Path) -> None:
         self._path = path
@@ -84,7 +118,6 @@ class HistoryStore:
             self._entries = {}
 
     def _save_locked(self) -> None:
-        # Keep history bounded to latest 3000 items.
         if len(self._entries) > 3000:
             items = sorted(self._entries.items(), key=lambda kv: kv[1].get("ts", 0), reverse=True)[:3000]
             self._entries = dict(items)
@@ -97,14 +130,228 @@ class HistoryStore:
         with self._lock:
             return media_url in self._entries
 
-    def record(self, media_url: str, output_path: str, preset: str) -> None:
+    def record(
+        self,
+        media_url: str,
+        output_path: str,
+        preset: str,
+        *,
+        author_handle: str = "",
+        tweet_id: str = "",
+        media_type: str = "",
+        width: int = 0,
+        height: int = 0,
+        size_bytes: int = 0,
+        filename: str = "",
+    ) -> None:
         with self._lock:
             self._entries[media_url] = {
                 "path": output_path,
                 "preset": preset,
                 "ts": int(time.time()),
+                "author_handle": author_handle,
+                "tweet_id": tweet_id,
+                "media_type": media_type,
+                "width": width,
+                "height": height,
+                "size_bytes": size_bytes,
+                "filename": filename or Path(output_path).name,
             }
             self._save_locked()
+
+    def list_entries(self, limit: int = 160) -> list[dict[str, Any]]:
+        with self._lock:
+            pairs = sorted(self._entries.items(), key=lambda kv: kv[1].get("ts", 0), reverse=True)[:limit]
+        results: list[dict[str, Any]] = []
+        for media_url, entry in pairs:
+            raw_path = str(entry.get("path") or "")
+            file_path = Path(raw_path) if raw_path else None
+            exists = bool(file_path and file_path.is_file())
+            ext = file_path.suffix.lower().lstrip(".") if file_path else ""
+            size_bytes = int(entry.get("size_bytes") or 0)
+            if exists and size_bytes <= 0 and file_path is not None:
+                try:
+                    size_bytes = file_path.stat().st_size
+                except OSError:
+                    size_bytes = 0
+            ts = int(entry.get("ts") or 0)
+            filename = str(entry.get("filename") or (file_path.name if file_path else ""))
+            is_gif = ext == "gif"
+            is_image = ext in {"gif", "jpg", "jpeg", "png", "webp"}
+            entry_id = _short_hash(media_url)
+            results.append(
+                {
+                    "entry_id": entry_id,
+                    "filename": filename,
+                    "path": raw_path,
+                    "exists": exists,
+                    "preset": str(entry.get("preset") or ""),
+                    "ts": ts,
+                    "date": _format_date(ts),
+                    "time_text": _format_datetime(ts),
+                    "author_handle": str(entry.get("author_handle") or ""),
+                    "tweet_id": str(entry.get("tweet_id") or ""),
+                    "media_type": str(entry.get("media_type") or ("gif" if is_gif else "photo" if is_image else "video")),
+                    "width": int(entry.get("width") or 0),
+                    "height": int(entry.get("height") or 0),
+                    "size_bytes": size_bytes,
+                    "is_gif": is_gif,
+                    "is_image": is_image,
+                    "file_url": f"/api/history-file/{entry_id}" if exists else "",
+                }
+            )
+        return results
+
+    def find_file(self, entry_id: str) -> Path | None:
+        with self._lock:
+            for media_url, entry in self._entries.items():
+                if _short_hash(media_url) == entry_id:
+                    raw_path = str(entry.get("path") or "")
+                    if not raw_path:
+                        return None
+                    path = Path(raw_path).resolve()
+                    return path if path.is_file() else None
+        return None
+
+    def is_known_file(self, filepath: str) -> bool:
+        target = Path(filepath).resolve()
+        with self._lock:
+            for entry in self._entries.values():
+                raw = str(entry.get("path") or "")
+                if raw:
+                    try:
+                        if Path(raw).resolve() == target:
+                            return True
+                    except OSError:
+                        pass
+        return False
+
+    def delete_entry(self, entry_id: str) -> bool:
+        with self._lock:
+            for media_url in list(self._entries.keys()):
+                if _short_hash(media_url) == entry_id:
+                    del self._entries[media_url]
+                    self._save_locked()
+                    return True
+        return False
+
+    def count(self) -> int:
+        with self._lock:
+            return len(self._entries)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._entries = {}
+            self._save_locked()
+
+
+class ParseHistoryStore:
+    """Persists successfully extracted links so duplicate URLs are skipped and history stays rich."""
+
+    def __init__(self, path: Path, max_entries: int = 240) -> None:
+        self._path = path
+        self._max_entries = max_entries
+        self._lock = threading.Lock()
+        self._entries: dict[str, dict[str, Any]] = {}
+        self._load()
+
+    def _load(self) -> None:
+        if not self._path.is_file():
+            return
+        try:
+            raw = json.loads(self._path.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                self._entries = raw
+        except Exception:
+            self._entries = {}
+
+    def _save_locked(self) -> None:
+        if len(self._entries) > self._max_entries:
+            items = sorted(self._entries.items(), key=lambda kv: kv[1].get("parsed_at", 0), reverse=True)[: self._max_entries]
+            self._entries = dict(items)
+        try:
+            self._path.write_text(json.dumps(self._entries, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception:
+            pass
+
+    def has_key(self, key: str) -> bool:
+        with self._lock:
+            return key in self._entries
+
+    def get_by_key(self, key: str) -> dict[str, Any] | None:
+        with self._lock:
+            item = self._entries.get(key)
+            return json.loads(json.dumps(item)) if item else None
+
+    def get_by_hash(self, key_hash: str) -> dict[str, Any] | None:
+        with self._lock:
+            for key, entry in self._entries.items():
+                if _short_hash(key) == key_hash:
+                    return json.loads(json.dumps(entry))
+        return None
+
+    def record(self, group: dict[str, Any]) -> dict[str, Any]:
+        key = canonical_parse_key(str(group.get("canonical_url") or group.get("input_url") or ""))
+        if not key:
+            key = canonical_parse_key(str(group.get("input_url") or ""))
+        now = int(time.time())
+        raw_items = group.get("items") or []
+        stored_items: list[dict[str, Any]] = []
+        for item in raw_items:
+            stored_items.append(
+                {
+                    "index": int(item.get("index") or 1),
+                    "media_type": str(item.get("media_type") or "photo"),
+                    "media_url": str(item.get("media_url") or ""),
+                    "webpage_url": str(item.get("webpage_url") or ""),
+                    "use_ytdlp_download": bool(item.get("use_ytdlp_download")),
+                    "thumb_url": str(item.get("thumb_url") or ""),
+                    "width": item.get("width"),
+                    "height": item.get("height"),
+                    "duration": item.get("duration"),
+                    "ext": str(item.get("ext") or ""),
+                    "tweet_id": str(item.get("tweet_id") or group.get("tweet_id") or ""),
+                    "author_handle": str(item.get("author_handle") or group.get("author_handle") or ""),
+                    "alt_text": str(item.get("alt_text") or ""),
+                    "source": str(item.get("source") or ""),
+                }
+            )
+        record = {
+            "key": key,
+            "key_hash": _short_hash(key),
+            "input_url": str(group.get("input_url") or ""),
+            "canonical_url": str(group.get("canonical_url") or group.get("input_url") or ""),
+            "platform": str(group.get("platform") or "x"),
+            "tweet_id": str(group.get("tweet_id") or ""),
+            "author_name": str(group.get("author_name") or "未知作者"),
+            "author_handle": str(group.get("author_handle") or ""),
+            "avatar_url": str(group.get("avatar_url") or ""),
+            "text": str(group.get("text") or ""),
+            "source_note": str(group.get("source_note") or ""),
+            "parser": str(group.get("parser") or ""),
+            "parsed_at": now,
+            "date": _format_date(now),
+            "time_text": _format_datetime(now),
+            "items": stored_items,
+        }
+        with self._lock:
+            self._entries[key] = record
+            self._save_locked()
+        return record
+
+    def list_recent(self, limit: int = 100) -> list[dict[str, Any]]:
+        with self._lock:
+            entries = sorted(self._entries.values(), key=lambda e: e.get("parsed_at", 0), reverse=True)[:limit]
+            return [json.loads(json.dumps(e)) for e in entries]
+
+    def delete_by_hash(self, key_hash: str) -> bool:
+        with self._lock:
+            for key in list(self._entries.keys()):
+                if _short_hash(key) == key_hash:
+                    del self._entries[key]
+                    self._save_locked()
+                    return True
+        return False
 
     def count(self) -> int:
         with self._lock:
@@ -180,13 +427,56 @@ def _infer_ext(item: dict[str, Any]) -> str:
 
 
 class JobManager:
-    """Runs batch download + conversion jobs in background threads."""
+    """Runs batch download + conversion jobs in background threads with JSON persistence."""
 
-    def __init__(self, registry: MediaRegistry, history: HistoryStore) -> None:
+    def __init__(self, registry: MediaRegistry, history: HistoryStore, jobs_path: Path | None = None) -> None:
         self._registry = registry
         self._history = history
+        self._jobs_path = jobs_path
         self._lock = threading.Lock()
         self._jobs: OrderedDict[str, dict[str, Any]] = OrderedDict()
+        self._load_jobs()
+
+    def _load_jobs(self) -> None:
+        if not self._jobs_path or not self._jobs_path.is_file():
+            return
+        try:
+            raw = json.loads(self._jobs_path.read_text(encoding="utf-8"))
+            if isinstance(raw, list):
+                for job in raw[-25:]:
+                    if not isinstance(job, dict) or not job.get("job_id"):
+                        continue
+                    if job.get("status") == "running":
+                        job["status"] = "done_with_errors"
+                        for task in job.get("tasks") or []:
+                            if task.get("status") not in {"done", "error"}:
+                                task["status"] = "error"
+                                task["stage_text"] = "上次未完成"
+                                task["error"] = "程序关闭前任务尚未完成"
+                    self._jobs[str(job["job_id"])] = job
+        except Exception:
+            pass
+
+    def _save_jobs_locked(self) -> None:
+        if not self._jobs_path:
+            return
+        try:
+            snapshot = []
+            for job in list(self._jobs.values())[-25:]:
+                opts = dict(job.get("options") or {})
+                # Avoid persisting proxy/cookie paths inside jobs.json.
+                for sensitive in ("proxy", "cookies_source", "cookies_file"):
+                    opts.pop(sensitive, None)
+                snapshot.append({**job, "options": opts})
+            self._jobs_path.write_text(json.dumps(snapshot, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception:
+            pass
+
+    def clear_jobs(self) -> None:
+        with self._lock:
+            kept = OrderedDict((k, v) for k, v in self._jobs.items() if v.get("status") == "running")
+            self._jobs = kept
+            self._save_jobs_locked()
 
     def create_job(self, item_ids: list[str], options: dict[str, Any]) -> dict[str, Any]:
         cfg = load_config()
@@ -210,9 +500,12 @@ class JobManager:
                     except (TypeError, ValueError):
                         pass
         photo_to_gif = bool(options.get("photo_to_gif", cfg["photo_to_gif"]))
+        folder_by_date = bool(options.get("folder_by_date", cfg.get("folder_by_date", True)))
         subfolder_per_tweet = bool(options.get("subfolder_per_tweet", cfg["subfolder_per_tweet"]))
         max_seconds = max(2, min(60, int(options.get("max_gif_seconds") or cfg["max_gif_seconds"])))
-        download_dir = str(ensure_download_dir(options.get("download_dir") or cfg["download_dir"]))
+        base_download_dir = ensure_download_dir(options.get("download_dir") or cfg["download_dir"])
+        date_folder_name = time.strftime("%Y-%m-%d")
+        display_dir = str(base_download_dir / date_folder_name) if folder_by_date else str(base_download_dir)
 
         tasks: list[dict[str, Any]] = []
         for item_id in item_ids:
@@ -258,9 +551,11 @@ class JobManager:
             "square_mode": square_mode,
             "crop_map": crop_map,
             "photo_to_gif": photo_to_gif,
+            "folder_by_date": folder_by_date,
+            "date_folder": date_folder_name,
             "subfolder_per_tweet": subfolder_per_tweet,
             "max_gif_seconds": max_seconds,
-            "download_dir": download_dir,
+            "download_dir": str(base_download_dir),
             "proxy": cfg["proxy"],
             "cookies_source": cfg["cookies_source"],
             "cookies_file": cfg["cookies_file"],
@@ -269,16 +564,18 @@ class JobManager:
         job = {
             "job_id": job_id,
             "created_at": int(time.time()),
+            "date": date_folder_name,
             "preset": preset,
-            "download_dir": download_dir,
+            "download_dir": display_dir,
             "status": "running",
             "options": job_options,
             "tasks": tasks,
         }
         with self._lock:
             self._jobs[job_id] = job
-            while len(self._jobs) > 30:
+            while len(self._jobs) > 25:
                 self._jobs.popitem(last=False)
+            self._save_jobs_locked()
 
         threading.Thread(target=self._run_job, args=(job_id, [t["task_id"] for t in tasks]), daemon=True).start()
         return self.get_job(job_id) or {}
@@ -299,6 +596,7 @@ class JobManager:
             if not retry_ids:
                 return self._serialize_job_locked(job)
             job["status"] = "running"
+            self._save_jobs_locked()
 
         threading.Thread(target=self._run_job, args=(job_id, retry_ids), daemon=True).start()
         return self.get_job(job_id) or {}
@@ -325,6 +623,7 @@ class JobManager:
                 all_done = all(t["status"] in {"done", "error"} for t in job["tasks"])
                 if all_done:
                     job["status"] = "done_with_errors" if has_err else "done"
+                self._save_jobs_locked()
 
     def _update_task(self, job_id: str, task_id: str, **fields: Any) -> None:
         with self._lock:
@@ -349,14 +648,15 @@ class JobManager:
 
         media = self._registry.get(item_id)
         if not media:
-            self._update_task(job_id, task_id, status="error", stage_text="已过期", error="媒体缓存已过期，请重新解析链接")
+            self._update_task(job_id, task_id, status="error", stage_text="已过期", error="媒体缓存已过期，请从提取历史重新载入")
             return
 
-        base_dir = Path(opts["download_dir"])
-        if opts["subfolder_per_tweet"]:
-            out_dir = base_dir / sanitize_filename(f"{media.get('author_handle', 'x')}_{media.get('tweet_id', 'post')}")
-        else:
-            out_dir = base_dir
+        out_dir = Path(opts["download_dir"])
+        if opts.get("folder_by_date", True):
+            date_sub = sanitize_filename(str(opts.get("date_folder") or time.strftime("%Y-%m-%d")))
+            out_dir = out_dir / date_sub
+        if opts.get("subfolder_per_tweet"):
+            out_dir = out_dir / sanitize_filename(f"{media.get('author_handle', 'x')}_{media.get('tweet_id', 'post')}")
         out_dir.mkdir(parents=True, exist_ok=True)
 
         stem = f"{media.get('author_handle', 'x')}_{media.get('tweet_id', 'post')}_{int(media.get('index') or 1):02d}"
@@ -365,7 +665,7 @@ class JobManager:
         use_ytdlp = bool(media.get("use_ytdlp_download"))
         proxy = str(opts.get("proxy") or "")
 
-        self._update_task(job_id, task_id, status="downloading", progress=5, stage_text="正在下载原文件...")
+        self._update_task(job_id, task_id, status="downloading", progress=5, stage_text="正在采收原文件...")
 
         try:
             with tempfile.TemporaryDirectory(prefix="xgif_") as tmp_dir_str:
@@ -401,7 +701,7 @@ class JobManager:
                 crop_y = float(crop_pos.get("y", 0.5))
 
                 if m_type in {"gif", "video"} and opts["to_gif"]:
-                    self._update_task(job_id, task_id, status="converting", progress=62, stage_text="正在生成 GIF...")
+                    self._update_task(job_id, task_id, status="converting", progress=62, stage_text="正在生成动图...")
                     gif_path = unique_output_path(out_dir, stem, "gif")
                     conv = convert_video_to_gif(
                         src_file,
@@ -417,7 +717,7 @@ class JobManager:
                             job_id,
                             task_id,
                             progress=min(95, 60 + int(i * 35 / max(1, total))),
-                            stage_text=f"压缩第 {i} 档（{desc}）",
+                            stage_text=f"压制第 {i} 档（{desc}）",
                         ),
                     )
                     final_path = Path(conv["path"])
@@ -433,7 +733,7 @@ class JobManager:
                         extra_path = str(orig_dest)
 
                 elif m_type == "photo" and opts["photo_to_gif"] and opts["to_gif"]:
-                    self._update_task(job_id, task_id, status="converting", progress=70, stage_text="正在转换图片为 GIF...")
+                    self._update_task(job_id, task_id, status="converting", progress=70, stage_text="正在转换图片为动图...")
                     gif_path = unique_output_path(out_dir, stem, "gif")
                     conv = convert_photo_to_gif(
                         src_file,
@@ -472,12 +772,23 @@ class JobManager:
                     is_gif_out = orig_ext == "gif"
 
                 final_size = final_path.stat().st_size
-                self._history.record(str(media["media_url"]), str(final_path), opts["preset"])
-                done_text = "已完成"
+                self._history.record(
+                    str(media["media_url"]),
+                    str(final_path),
+                    opts["preset"],
+                    author_handle=str(media.get("author_handle") or ""),
+                    tweet_id=str(media.get("tweet_id") or ""),
+                    media_type=m_type,
+                    width=out_w,
+                    height=out_h,
+                    size_bytes=final_size,
+                    filename=final_path.name,
+                )
+                done_text = "已收纳"
                 if size_warning:
-                    done_text = "已完成（略超目标体积）"
+                    done_text = "已收纳（略超目标体积）"
                 elif trimmed_seconds:
-                    done_text = f"已完成（已截取前 {trimmed_seconds}s）"
+                    done_text = f"已收纳（已截取前 {trimmed_seconds} 秒）"
                 self._update_task(
                     job_id,
                     task_id,
@@ -509,9 +820,12 @@ class JobManager:
         tasks = [dict(t) for t in job["tasks"]]
         done_count = sum(1 for t in tasks if t["status"] == "done")
         error_count = sum(1 for t in tasks if t["status"] == "error")
+        ts = int(job.get("created_at") or 0)
         return {
             "job_id": job["job_id"],
-            "created_at": job["created_at"],
+            "created_at": ts,
+            "date": str(job.get("date") or _format_date(ts)),
+            "time_text": _format_datetime(ts),
             "preset": job["preset"],
             "download_dir": job["download_dir"],
             "status": job["status"],
@@ -548,11 +862,16 @@ class JobManager:
                 for task in job["tasks"]:
                     for key in ("output_path", "extra_path"):
                         val = task.get(key)
-                        if val and Path(val).resolve() == target:
-                            return True
-        return False
+                        if val:
+                            try:
+                                if Path(val).resolve() == target:
+                                    return True
+                            except OSError:
+                                pass
+        return self._history.is_known_file(str(target))
 
 
 media_registry = MediaRegistry()
 history_store = HistoryStore(HISTORY_PATH)
-job_manager = JobManager(media_registry, history_store)
+parse_history_store = ParseHistoryStore(PARSE_HISTORY_PATH)
+job_manager = JobManager(media_registry, history_store, JOBS_HISTORY_PATH)

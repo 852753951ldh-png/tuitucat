@@ -31,6 +31,6 @@ if defined PY (
 )
 
 echo Python 3.10+ not found. Please install Python and add it to PATH.
-echo Then run INSTALL.bat or: python -m pip install -r requirements.txt
+echo Then run the installer bat file or: python -m pip install -r requirements.txt
 pause
 exit /b 1

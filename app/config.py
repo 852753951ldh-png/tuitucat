@@ -12,6 +12,8 @@ from typing import Any
 BASE_DIR = Path(__file__).resolve().parent.parent
 CONFIG_PATH = BASE_DIR / "config.json"
 HISTORY_PATH = BASE_DIR / "history.json"
+PARSE_HISTORY_PATH = BASE_DIR / "parse_history.json"
+JOBS_HISTORY_PATH = BASE_DIR / "jobs.json"
 DEFAULT_DOWNLOAD_DIR = BASE_DIR / "downloads"
 
 _config_lock = threading.Lock()
@@ -28,7 +30,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "default_fps": 12,
     "square_mode": "crop",  # crop (1:1) | keep | pad
     "photo_to_gif": False,
+    "folder_by_date": True,
     "subfolder_per_tweet": False,
+    "skip_extracted": True,
     "parse_concurrency": 4,
 }
 

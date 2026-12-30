@@ -4,25 +4,31 @@
   const X_STATUS_RE = /^https?:\/\/(?:www\.|mobile\.)?(?:x|twitter|fxtwitter|vxtwitter|fixupx|fixvx)\.com\/([^/?#]+)\/status\/(\d+)/i;
 
   const PRESET_LABELS = {
-    wechat_1m: "微信 GIF ≤1MB",
-    wechat_500k: "投稿 ≤500KB",
-    hd_gif: "高清 GIF",
-    original: "原格式",
-    gif_and_mp4: "GIF+原视频",
+    wechat_1m: "微信动图 ≤1M",
+    wechat_500k: "投稿 ≤500K",
+    hd_gif: "高清动图",
+    original: "保留原文件",
+    gif_and_mp4: "动图+原视频",
   };
 
   const state = {
     config: null,
+    activeView: "workspace", // workspace | downloads | parses
     groups: [],
     selected: new Set(),
-    cropMap: new Map(), // item_id -> { x: 0..1, y: 0..1 }
+    cropMap: new Map(), // item_id -> { x, y }
     filter: "all",
     preset: "wechat_1m",
     parsing: false,
     jobs: [],
     pollTimer: null,
+    parseHistory: [],
+    downloadHistory: [],
+    showMissingDownloads: false,
+    lastSkipped: [],
     lightboxList: [],
     lightboxIndex: -1,
+    lightboxMode: "media", // media | history
   };
 
   const $ = (id) => document.getElementById(id);
@@ -38,6 +44,27 @@
     btnPaste: $("btnPaste"),
     btnClearInput: $("btnClearInput"),
     chkAppend: $("chkAppend"),
+    chkSkipDup: $("chkSkipDup"),
+    skipBanner: $("skipBanner"),
+    skipBannerText: $("skipBannerText"),
+    btnLoadSkipped: $("btnLoadSkipped"),
+    btnForceReparse: $("btnForceReparse"),
+    btnCloseSkipBanner: $("btnCloseSkipBanner"),
+    viewTabs: $("viewTabs"),
+    tabCntWorkspace: $("tabCntWorkspace"),
+    tabCntDownloads: $("tabCntDownloads"),
+    tabCntParses: $("tabCntParses"),
+    todayDirHint: $("todayDirHint"),
+    viewWorkspace: $("viewWorkspace"),
+    viewDownloads: $("viewDownloads"),
+    viewParses: $("viewParses"),
+    homeOverview: $("homeOverview"),
+    downloadsHistoryList: $("downloadsHistoryList"),
+    parsesHistoryList: $("parsesHistoryList"),
+    btnRefreshDownloads: $("btnRefreshDownloads"),
+    btnDownloadsOpenDir: $("btnDownloadsOpenDir"),
+    btnRefreshParses: $("btnRefreshParses"),
+    btnClearParseHistoryTop: $("btnClearParseHistoryTop"),
     toolbar: $("toolbar"),
     filterTabs: $("filterTabs"),
     cntAll: $("cntAll"),
@@ -50,7 +77,6 @@
     btnClearSelection: $("btnClearSelection"),
     btnClearResults: $("btnClearResults"),
     selectedStat: $("selectedStat"),
-    emptyState: $("emptyState"),
     resultsList: $("resultsList"),
     exportDock: $("exportDock"),
     presetGroup: $("presetGroup"),
@@ -68,6 +94,7 @@
     drawer: $("drawer"),
     drawerSub: $("drawerSub"),
     drawerBody: $("drawerBody"),
+    btnClearJobs: $("btnClearJobs"),
     btnDrawerOpenFolder: $("btnDrawerOpenFolder"),
     btnCloseDrawer: $("btnCloseDrawer"),
     btnOpenSettings: $("btnOpenSettings"),
@@ -86,20 +113,25 @@
     cfgConcurrency: $("cfgConcurrency"),
     cfgFps: $("cfgFps"),
     cfgMaxSeconds: $("cfgMaxSeconds"),
+    cfgFolderByDate: $("cfgFolderByDate"),
+    cfgSkipExtracted: $("cfgSkipExtracted"),
     cfgPhotoToGif: $("cfgPhotoToGif"),
     cfgSubfolder: $("cfgSubfolder"),
     settingsToolInfo: $("settingsToolInfo"),
+    parseHistoryCount: $("parseHistoryCount"),
     historyCount: $("historyCount"),
+    btnClearParseHistory: $("btnClearParseHistory"),
     btnClearHistory: $("btnClearHistory"),
     lightbox: $("lightbox"),
     lbTitle: $("lbTitle"),
-    lbSelectBtn: $("lbSelectBtn"),
+    lbActionBtn: $("lbActionBtn"),
     lbClose: $("lbClose"),
     lbPrev: $("lbPrev"),
     lbNext: $("lbNext"),
     lbMediaWrap: $("lbMediaWrap"),
     lbMeta: $("lbMeta"),
     lbCropBar: $("lbCropBar"),
+    lbKeysHint: $("lbKeysHint"),
     toastStack: $("toastStack"),
   };
 
@@ -112,7 +144,7 @@
       el.style.opacity = "0";
       el.style.transition = "opacity 0.25s ease";
       setTimeout(() => el.remove(), 260);
-    }, 2600);
+    }, 2800);
   }
 
   async function api(path, opts = {}) {
@@ -163,13 +195,41 @@
     return `…\\${parts.slice(-2).join("\\")}`;
   }
 
+  function todayStr() {
+    if (state.config?.today_folder) return state.config.today_folder;
+    const d = new Date();
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    return `${d.getFullYear()}-${mm}-${dd}`;
+  }
+
+  function formatChineseDate(dateStr) {
+    if (!dateStr) return "未知日期";
+    const today = todayStr();
+    const [y, m, d] = dateStr.split("-");
+    if (!y || !m || !d) return dateStr;
+    const readable = `${y}年${Number(m)}月${Number(d)}日`;
+    if (dateStr === today) return `今天 · ${readable}`;
+    const yest = new Date();
+    yest.setDate(yest.getDate() - 1);
+    const yStr = `${yest.getFullYear()}-${String(yest.getMonth() + 1).padStart(2, "0")}-${String(yest.getDate()).padStart(2, "0")}`;
+    if (dateStr === yStr) return `昨天 · ${readable}`;
+    return readable;
+  }
+
+  function getTargetDirDisplay() {
+    const base = state.config?.download_dir || "downloads";
+    const byDate = state.config?.folder_by_date !== false;
+    return byDate ? `${base}\\${todayStr()}` : base;
+  }
+
   function updateDetectedCount() {
     const urls = extractUrlsLocal(els.urlInput.value);
     if (urls.length === 0) {
       els.detectedCount.textContent = "等待粘贴链接";
       els.detectedCount.classList.remove("has-urls");
     } else {
-      els.detectedCount.textContent = `已识别 ${urls.length} 条链接（已自动去重）`;
+      els.detectedCount.textContent = `已识别 ${urls.length} 条链接（自动去重）`;
       els.detectedCount.classList.add("has-urls");
     }
   }
@@ -178,9 +238,7 @@
     const list = [];
     for (const g of state.groups) {
       if (!g.ok) continue;
-      for (const item of g.items) {
-        list.push({ group: g, item });
-      }
+      for (const item of g.items) list.push({ group: g, item });
     }
     return list;
   }
@@ -198,27 +256,46 @@
     return null;
   }
 
+  function switchView(viewName) {
+    state.activeView = viewName;
+    for (const tab of els.viewTabs.querySelectorAll(".view-tab")) {
+      tab.classList.toggle("active", tab.dataset.view === viewName);
+    }
+    els.viewWorkspace.classList.toggle("hidden", viewName !== "workspace");
+    els.viewDownloads.classList.toggle("hidden", viewName !== "downloads");
+    els.viewParses.classList.toggle("hidden", viewName !== "parses");
+    syncToolbarAndDock();
+    if (viewName === "downloads") loadDownloadHistory();
+    if (viewName === "parses") loadParseHistory();
+  }
+
+  function syncTabCounts() {
+    els.tabCntWorkspace.textContent = getAllItems().length;
+    const dlCount = state.downloadHistory.filter((x) => x.exists).length || state.config?.history_count || 0;
+    const parseCount = state.parseHistory.length || state.config?.parse_history_count || 0;
+    els.tabCntDownloads.textContent = dlCount;
+    els.tabCntParses.textContent = parseCount;
+    els.historyCount.textContent = state.config?.history_count ?? state.downloadHistory.length;
+    els.parseHistoryCount.textContent = state.config?.parse_history_count ?? parseCount;
+  }
+
   function syncToolbarAndDock() {
     const hasGroups = state.groups.length > 0;
     const allItems = getAllItems();
     const hasAnyMedia = allItems.length > 0;
 
-    els.emptyState.classList.toggle("hidden", hasGroups);
-    els.toolbar.classList.toggle("hidden", !hasAnyMedia);
-    els.exportDock.classList.toggle("hidden", !hasAnyMedia);
-
-    const cntGif = allItems.filter((x) => x.item.media_type === "gif").length;
-    const cntVideo = allItems.filter((x) => x.item.media_type === "video").length;
-    const cntPhoto = allItems.filter((x) => x.item.media_type === "photo").length;
+    els.homeOverview.classList.toggle("hidden", hasGroups);
+    els.toolbar.classList.toggle("hidden", !hasAnyMedia || state.activeView !== "workspace");
+    els.exportDock.classList.toggle("hidden", !hasAnyMedia || state.activeView !== "workspace");
 
     els.cntAll.textContent = allItems.length;
-    els.cntGif.textContent = cntGif;
-    els.cntVideo.textContent = cntVideo;
-    els.cntPhoto.textContent = cntPhoto;
+    els.cntGif.textContent = allItems.filter((x) => x.item.media_type === "gif").length;
+    els.cntVideo.textContent = allItems.filter((x) => x.item.media_type === "video").length;
+    els.cntPhoto.textContent = allItems.filter((x) => x.item.media_type === "photo").length;
 
     const selCount = state.selected.size;
     els.selectedStat.innerHTML = `已选 <strong>${selCount}</strong> 项`;
-    els.downloadBtnText.textContent = `下载已选 (${selCount})`;
+    els.downloadBtnText.textContent = `收下已选 (${selCount})`;
     els.btnDownload.disabled = selCount === 0;
 
     els.gifOptions.classList.toggle("hidden", state.preset === "original");
@@ -228,27 +305,497 @@
     for (const btn of els.filterTabs.querySelectorAll(".seg-btn")) {
       btn.classList.toggle("active", btn.dataset.filter === state.filter);
     }
+
+    const targetDisplay = getTargetDirDisplay();
+    els.dockPathText.textContent = shortPath(targetDisplay);
+    els.dockPathChip.title = `点击打开：${targetDisplay}`;
+    els.todayDirHint.textContent = state.config?.folder_by_date !== false
+      ? `今日采收目录：downloads\\${todayStr()}`
+      : "当前保存到总目录（未按日期拆分）";
+    syncTabCounts();
   }
 
-  function createAvatarEl(group) {
-    if (group.avatar_url) {
+  function createAvatarEl(name, avatarUrl) {
+    if (avatarUrl) {
       const img = document.createElement("img");
       img.className = "avatar";
-      img.src = group.avatar_url;
-      img.alt = group.author_name;
+      img.src = avatarUrl;
+      img.alt = name || "";
       img.loading = "lazy";
       img.onerror = () => {
         const fallback = document.createElement("div");
         fallback.className = "avatar";
-        fallback.textContent = (group.author_name || "X").slice(0, 1).toUpperCase();
+        fallback.textContent = (name || "猫").slice(0, 1).toUpperCase();
         img.replaceWith(fallback);
       };
       return img;
     }
     const div = document.createElement("div");
     div.className = "avatar";
-    div.textContent = (group.author_name || "X").slice(0, 1).toUpperCase();
+    div.textContent = (name || "猫").slice(0, 1).toUpperCase();
     return div;
+  }
+
+  function buildStickerCard(entry, allList, idxInList) {
+    const card = document.createElement("div");
+    card.className = "sticker-card";
+
+    const stage = document.createElement("div");
+    stage.className = "sticker-stage";
+    if (entry.exists && entry.is_image) {
+      const img = document.createElement("img");
+      img.src = entry.file_url;
+      img.alt = entry.filename;
+      img.loading = "lazy";
+      stage.appendChild(img);
+    } else if (entry.exists) {
+      const badge = document.createElement("div");
+      badge.className = "sticker-missing";
+      badge.textContent = "视频文件（点定位查看）";
+      stage.appendChild(badge);
+    } else {
+      const miss = document.createElement("div");
+      miss.className = "sticker-missing";
+      miss.textContent = "文件已移动或删除";
+      stage.appendChild(miss);
+    }
+
+    if (entry.exists && entry.is_image) {
+      stage.addEventListener("click", () => openHistoryLightbox(allList, idxInList));
+    }
+
+    const info = document.createElement("div");
+    info.className = "sticker-info";
+    const meta = document.createElement("div");
+    meta.className = "sticker-meta";
+    const nameDiv = document.createElement("div");
+    nameDiv.className = "sticker-name";
+    nameDiv.textContent = entry.filename || "表情文件";
+    nameDiv.title = entry.path;
+    const subParts = [];
+    if (entry.width && entry.height) subParts.push(`${entry.width}×${entry.height}`);
+    if (entry.size_bytes) subParts.push(formatBytes(entry.size_bytes));
+    const subDiv = document.createElement("div");
+    subDiv.className = "sticker-sub";
+    subDiv.textContent = subParts.join(" · ") || entry.date;
+    meta.append(nameDiv, subDiv);
+
+    const btns = document.createElement("div");
+    btns.className = "sticker-btns";
+    if (entry.exists) {
+      const locBtn = document.createElement("button");
+      locBtn.className = "btn btn-soft btn-sm";
+      locBtn.style.cssText = "padding:3px 7px;font-size:11px;";
+      locBtn.type = "button";
+      locBtn.textContent = "定位";
+      locBtn.addEventListener("click", () => {
+        api("/api/reveal-file", { method: "POST", body: JSON.stringify({ path: entry.path }) })
+          .catch((err) => toast(err.message, "err"));
+      });
+      btns.appendChild(locBtn);
+    }
+    const delBtn = document.createElement("button");
+    delBtn.className = "icon-btn";
+    delBtn.style.cssText = "width:22px;height:22px;font-size:12px;";
+    delBtn.type = "button";
+    delBtn.title = "仅移除此条历史记录（不删磁盘文件）";
+    delBtn.textContent = "×";
+    delBtn.addEventListener("click", async () => {
+      try {
+        await api("/api/download-history/delete", {
+          method: "POST",
+          body: JSON.stringify({ entry_id: entry.entry_id }),
+        });
+        toast("已从记录中移除（原文件仍保留）");
+        await loadDownloadHistory();
+      } catch (err) {
+        toast(err.message, "err");
+      }
+    });
+    btns.appendChild(delBtn);
+
+    info.append(meta, btns);
+    card.append(stage, info);
+    return card;
+  }
+
+  function buildParseHistoryCard(rec) {
+    const card = document.createElement("div");
+    card.className = "parse-card";
+
+    const left = document.createElement("div");
+    left.className = "parse-card-left";
+    left.appendChild(createAvatarEl(rec.author_name, rec.avatar_url));
+
+    const info = document.createElement("div");
+    info.className = "author-info";
+    const line = document.createElement("div");
+    line.className = "author-line";
+    const nSpan = document.createElement("span");
+    nSpan.className = "author-name";
+    nSpan.textContent = rec.author_name;
+    const hSpan = document.createElement("span");
+    hSpan.className = "author-handle";
+    hSpan.textContent = rec.author_handle ? `@${rec.author_handle}` : "";
+    const tSpan = document.createElement("span");
+    tSpan.className = "note-pill";
+    tSpan.textContent = rec.time_text || rec.date;
+    line.append(nSpan, hSpan, tSpan);
+
+    const summary = document.createElement("div");
+    summary.className = "author-line";
+    summary.style.marginTop = "4px";
+    if (rec.gif_count) {
+      const p = document.createElement("span");
+      p.className = "type-summary gif";
+      p.textContent = `${rec.gif_count} 动图`;
+      summary.appendChild(p);
+    }
+    if (rec.video_count) {
+      const p = document.createElement("span");
+      p.className = "type-summary";
+      p.textContent = `${rec.video_count} 视频`;
+      summary.appendChild(p);
+    }
+    if (rec.photo_count) {
+      const p = document.createElement("span");
+      p.className = "type-summary";
+      p.textContent = `${rec.photo_count} 图片`;
+      summary.appendChild(p);
+    }
+    if (rec.total) {
+      const p = document.createElement("span");
+      p.className = "note-pill";
+      p.textContent = `已存 ${rec.downloaded_count}/${rec.total}`;
+      summary.appendChild(p);
+    }
+
+    info.append(line, summary);
+    if (rec.text) {
+      const p = document.createElement("p");
+      p.className = "tweet-text";
+      p.textContent = rec.text;
+      info.appendChild(p);
+    }
+    left.appendChild(info);
+
+    const thumbs = document.createElement("div");
+    thumbs.className = "parse-thumbs";
+    for (const th of rec.thumbs || []) {
+      const im = document.createElement("img");
+      im.className = "parse-mini-thumb";
+      im.src = th.thumb_url;
+      im.loading = "lazy";
+      im.alt = "";
+      thumbs.appendChild(im);
+    }
+
+    const actions = document.createElement("div");
+    actions.className = "parse-card-actions";
+    if (rec.total > 0) {
+      const loadBtn = document.createElement("button");
+      loadBtn.className = "btn btn-primary btn-sm";
+      loadBtn.type = "button";
+      loadBtn.textContent = "载入挑图";
+      loadBtn.addEventListener("click", () => loadFromParseHistory([rec.key_hash]));
+      actions.appendChild(loadBtn);
+    }
+    const openBtn = document.createElement("button");
+    openBtn.className = "chip-btn";
+    openBtn.type = "button";
+    openBtn.textContent = "原推 ↗";
+    openBtn.addEventListener("click", () => {
+      api("/api/open-url", { method: "POST", body: JSON.stringify({ url: rec.canonical_url }) }).catch(() => {});
+    });
+    const delBtn = document.createElement("button");
+    delBtn.className = "icon-btn";
+    delBtn.type = "button";
+    delBtn.title = "移除这条提取记录（移除后可重新提取）";
+    delBtn.textContent = "×";
+    delBtn.addEventListener("click", async () => {
+      try {
+        await api(`/api/parse-history/${rec.key_hash}`, { method: "DELETE" });
+        toast("已移除提取记录");
+        await loadParseHistory();
+      } catch (err) {
+        toast(err.message, "err");
+      }
+    });
+    actions.append(openBtn, delBtn);
+
+    card.append(left, thumbs, actions);
+    return card;
+  }
+
+  function renderHomeOverview() {
+    els.homeOverview.innerHTML = "";
+    const existingDownloads = state.downloadHistory.filter((x) => x.exists);
+    const hasAnyHistory = existingDownloads.length > 0 || state.parseHistory.length > 0;
+
+    if (!hasAnyHistory) {
+      const steps = document.createElement("div");
+      steps.className = "empty-steps";
+      const data = [
+        ["1", "粘贴多条链接", "从 X/推特复制任意数量的推文链接，整段分享文字或连在一起的链接都可以直接粘进来。"],
+        ["2", "悬停预览与调框", "自动展开推文里的全部动图、视频和图片；鼠标悬停即动，非方图点「调1:1框」拖动选重点。"],
+        ["3", "按日期收纳到微信", "默认裁成 1:1 且压到 ≤1MB，自动归入当天日期文件夹，拖进微信文件传输助手即可添加表情。"],
+      ];
+      for (const [num, title, desc] of data) {
+        const sc = document.createElement("div");
+        sc.className = "step-card";
+        const n = document.createElement("div");
+        n.className = "step-num";
+        n.textContent = num;
+        const t = document.createElement("div");
+        t.className = "step-title";
+        t.textContent = title;
+        const d = document.createElement("div");
+        d.className = "step-desc";
+        d.textContent = desc;
+        sc.append(n, t, d);
+        steps.appendChild(sc);
+      }
+      els.homeOverview.appendChild(steps);
+      return;
+    }
+
+    // 温情欢迎统计条
+    const banner = document.createElement("div");
+    banner.className = "welcome-banner";
+    const bLeft = document.createElement("div");
+    const wt = document.createElement("div");
+    wt.className = "welcome-title";
+    wt.textContent = "欢迎回到推图猫采收小栈";
+    const ws = document.createElement("div");
+    ws.className = "welcome-sub";
+    ws.textContent = "新采收会自动跳过已提取链接，并按当天日期文件夹整齐归档。";
+    bLeft.append(wt, ws);
+
+    const todayCnt = existingDownloads.filter((x) => x.date === todayStr()).length;
+    const stats = document.createElement("div");
+    stats.className = "welcome-stats";
+    for (const [num, label] of [
+      [existingDownloads.length, "已存表情"],
+      [todayCnt, "今日新收"],
+      [state.parseHistory.length, "提取留档"],
+    ]) {
+      const chip = document.createElement("div");
+      chip.className = "stat-chip";
+      const sn = document.createElement("div");
+      sn.className = "stat-num";
+      sn.textContent = String(num);
+      const sl = document.createElement("div");
+      sl.className = "stat-label";
+      sl.textContent = label;
+      chip.append(sn, sl);
+      stats.appendChild(chip);
+    }
+    banner.append(bLeft, stats);
+    els.homeOverview.appendChild(banner);
+
+    // 最近已存动图精选
+    if (existingDownloads.length > 0) {
+      const shelf = document.createElement("div");
+      shelf.className = "shelf-card";
+      const head = document.createElement("div");
+      head.className = "shelf-head";
+      const h3 = document.createElement("h3");
+      h3.textContent = "最近已存表情";
+      const moreBtn = document.createElement("button");
+      moreBtn.className = "chip-btn";
+      moreBtn.type = "button";
+      moreBtn.textContent = `查看全部 (${existingDownloads.length})`;
+      moreBtn.addEventListener("click", () => switchView("downloads"));
+      head.append(h3, moreBtn);
+
+      const grid = document.createElement("div");
+      grid.className = "sticker-grid";
+      const previewSlice = existingDownloads.slice(0, 8);
+      previewSlice.forEach((entry, i) => {
+        grid.appendChild(buildStickerCard(entry, previewSlice, i));
+      });
+      shelf.append(head, grid);
+      els.homeOverview.appendChild(shelf);
+    }
+
+    // 最近提取留档
+    if (state.parseHistory.length > 0) {
+      const shelf = document.createElement("div");
+      shelf.className = "shelf-card";
+      const head = document.createElement("div");
+      head.className = "shelf-head";
+      const h3 = document.createElement("h3");
+      h3.textContent = "最近提取过的推文";
+      const moreBtn = document.createElement("button");
+      moreBtn.className = "chip-btn";
+      moreBtn.type = "button";
+      moreBtn.textContent = `全部提取记录 (${state.parseHistory.length})`;
+      moreBtn.addEventListener("click", () => switchView("parses"));
+      head.append(h3, moreBtn);
+
+      const list = document.createElement("div");
+      list.className = "parse-history-list";
+      state.parseHistory.slice(0, 4).forEach((rec) => list.appendChild(buildParseHistoryCard(rec)));
+      shelf.append(head, list);
+      els.homeOverview.appendChild(shelf);
+    }
+  }
+
+  function renderDownloadHistory() {
+    els.downloadsHistoryList.innerHTML = "";
+    const allItems = state.downloadHistory;
+    if (!allItems.length) {
+      const emp = document.createElement("div");
+      emp.className = "history-empty";
+      emp.textContent = "还没有已存表情，去「本次采收」提取几张喜欢的动图试试吧。";
+      els.downloadsHistoryList.appendChild(emp);
+      return;
+    }
+
+    const missingCount = allItems.filter((x) => !x.exists).length;
+    const items = state.showMissingDownloads ? allItems : allItems.filter((x) => x.exists);
+    if (missingCount > 0) {
+      const noteRow = document.createElement("div");
+      noteRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;color:var(--text-muted);margin-bottom:10px;";
+      const noteTxt = document.createElement("span");
+      noteTxt.textContent = state.showMissingDownloads
+        ? `当前已显示全部记录（含 ${missingCount} 条原文件已移动/删除的记录）`
+        : `已自动收起 ${missingCount} 条原文件已移动/删除的记录`;
+      const toggleMissing = document.createElement("button");
+      toggleMissing.className = "link-btn";
+      toggleMissing.type = "button";
+      toggleMissing.textContent = state.showMissingDownloads ? "仅看本地存在的" : "显示全部";
+      toggleMissing.addEventListener("click", () => {
+        state.showMissingDownloads = !state.showMissingDownloads;
+        renderDownloadHistory();
+      });
+      noteRow.append(noteTxt, toggleMissing);
+      els.downloadsHistoryList.appendChild(noteRow);
+    }
+
+    if (!items.length) {
+      const emp = document.createElement("div");
+      emp.className = "history-empty";
+      emp.textContent = "本地当前没有找到历史表情文件，可点击上方「显示全部」查看记录。";
+      els.downloadsHistoryList.appendChild(emp);
+      return;
+    }
+
+    const grouped = new Map();
+    for (const entry of items) {
+      const d = entry.date || "未知日期";
+      if (!grouped.has(d)) grouped.set(d, []);
+      grouped.get(d).push(entry);
+    }
+
+    const viewables = items.filter((x) => x.exists && x.is_image);
+    for (const [dateStr, groupItems] of grouped.entries()) {
+      const sec = document.createElement("div");
+      sec.className = "date-section";
+      const label = document.createElement("div");
+      label.className = "date-label";
+      const dot = document.createElement("span");
+      dot.className = "date-dot";
+      const txt = document.createElement("span");
+      txt.textContent = `${formatChineseDate(dateStr)}（${groupItems.length} 张）`;
+      label.append(dot, txt);
+
+      const grid = document.createElement("div");
+      grid.className = "sticker-grid";
+      for (const entry of groupItems) {
+        const idx = viewables.findIndex((v) => v.entry_id === entry.entry_id);
+        grid.appendChild(buildStickerCard(entry, viewables, idx >= 0 ? idx : 0));
+      }
+      sec.append(label, grid);
+      els.downloadsHistoryList.appendChild(sec);
+    }
+  }
+
+  function renderParseHistory() {
+    els.parsesHistoryList.innerHTML = "";
+    if (!state.parseHistory.length) {
+      const emp = document.createElement("div");
+      emp.className = "history-empty";
+      emp.textContent = "暂无提取历史，每次成功解析的推文都会自动留档在这里。";
+      els.parsesHistoryList.appendChild(emp);
+      return;
+    }
+
+    const grouped = new Map();
+    for (const rec of state.parseHistory) {
+      const d = rec.date || "未知日期";
+      if (!grouped.has(d)) grouped.set(d, []);
+      grouped.get(d).push(rec);
+    }
+
+    for (const [dateStr, records] of grouped.entries()) {
+      const sec = document.createElement("div");
+      sec.className = "date-section";
+      const label = document.createElement("div");
+      label.className = "date-label";
+      const dot = document.createElement("span");
+      dot.className = "date-dot";
+      const txt = document.createElement("span");
+      txt.textContent = `${formatChineseDate(dateStr)}（${records.length} 条）`;
+      label.append(dot, txt);
+
+      const list = document.createElement("div");
+      list.className = "parse-history-list";
+      records.forEach((rec) => list.appendChild(buildParseHistoryCard(rec)));
+      sec.append(label, list);
+      els.parsesHistoryList.appendChild(sec);
+    }
+  }
+
+  async function loadDownloadHistory() {
+    try {
+      const data = await api("/api/download-history");
+      state.downloadHistory = data.items || [];
+      if (state.config) state.config.history_count = data.count ?? state.downloadHistory.length;
+      syncTabCounts();
+      renderHomeOverview();
+      renderDownloadHistory();
+    } catch (_) {}
+  }
+
+  async function loadParseHistory() {
+    try {
+      const data = await api("/api/parse-history");
+      state.parseHistory = data.records || [];
+      if (state.config) state.config.parse_history_count = data.count ?? state.parseHistory.length;
+      syncTabCounts();
+      renderHomeOverview();
+      renderParseHistory();
+    } catch (_) {}
+  }
+
+  async function loadFromParseHistory(keyHashes) {
+    if (!keyHashes || !keyHashes.length) return;
+    try {
+      const data = await api("/api/parse-history/load", {
+        method: "POST",
+        body: JSON.stringify({ key_hashes: keyHashes }),
+      });
+      const incoming = data.results || [];
+      if (!incoming.length) {
+        toast("未找到对应历史卡片", "err");
+        return;
+      }
+      const existingKeys = new Set(state.groups.filter((g) => g.ok && g.key).map((g) => g.key));
+      let added = 0;
+      for (const g of incoming) {
+        if (!existingKeys.has(g.key)) {
+          state.groups.unshift(g);
+          existingKeys.add(g.key);
+          added++;
+        }
+      }
+      switchView("workspace");
+      renderResults();
+      toast(added ? `已从历史载入 ${added} 条推文，可以继续挑图` : "这些推文已经在当前列表里啦", "ok");
+    } catch (err) {
+      toast(err.message, "err");
+    }
   }
 
   function attachHoverVideo(tile, item) {
@@ -287,9 +834,8 @@
     if (tile) {
       tile.classList.toggle("selected", isSel);
       const label = tile.querySelector(".tile-sel-label");
-      if (label) label.textContent = isSel ? "已选" : "点击勾选";
+      if (label) label.textContent = isSel ? "已选" : "点选";
     }
-    // Update group toggle button label.
     for (const card of els.resultsList.querySelectorAll(".group-card[data-group-idx]")) {
       const idx = Number(card.dataset.groupIdx);
       const group = state.groups[idx];
@@ -305,11 +851,8 @@
   }
 
   function toggleSelect(itemId) {
-    if (state.selected.has(itemId)) {
-      state.selected.delete(itemId);
-    } else {
-      state.selected.add(itemId);
-    }
+    if (state.selected.has(itemId)) state.selected.delete(itemId);
+    else state.selected.add(itemId);
     updateTileSelectedUI(itemId);
   }
 
@@ -329,19 +872,17 @@
     img.loading = "lazy";
     stage.appendChild(img);
 
-    // Checkmark
     const check = document.createElement("div");
     check.className = "tile-check";
     check.innerHTML = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-6.5"/></svg>`;
     stage.appendChild(check);
 
-    // Top-right badge & zoom button
     const topRight = document.createElement("div");
     topRight.className = "tile-top-right";
     if (item.downloaded) {
       const dlTag = document.createElement("span");
       dlTag.className = "downloaded-tag";
-      dlTag.textContent = "已下";
+      dlTag.textContent = "已存";
       topRight.appendChild(dlTag);
     }
     const zoomBtn = document.createElement("button");
@@ -356,7 +897,6 @@
     topRight.appendChild(zoomBtn);
     stage.appendChild(topRight);
 
-    // Hover play indicator for GIF/video
     if (item.media_type === "gif" || item.media_type === "video") {
       const hint = document.createElement("div");
       hint.className = "tile-hover-hint";
@@ -364,12 +904,11 @@
       stage.appendChild(hint);
     }
 
-    // Bottom badges
     const badges = document.createElement("div");
     badges.className = "tile-badges";
     const typePill = document.createElement("span");
     typePill.className = `type-pill ${item.media_type}`;
-    typePill.textContent = item.media_type === "gif" ? "GIF" : item.media_type === "video" ? "视频" : "图片";
+    typePill.textContent = item.media_type === "gif" ? "动图" : item.media_type === "video" ? "视频" : "图片";
     badges.appendChild(typePill);
 
     const metaParts = [];
@@ -408,7 +947,7 @@
 
     const selLabel = document.createElement("span");
     selLabel.className = "tile-sel-label";
-    selLabel.textContent = isSel ? "已选" : "点击勾选";
+    selLabel.textContent = isSel ? "已选" : "点选";
     footer.appendChild(selLabel);
 
     tile.append(stage, footer);
@@ -431,7 +970,7 @@
         urlDiv.textContent = group.input_url;
         const msgDiv = document.createElement("div");
         msgDiv.className = "err-msg";
-        msgDiv.textContent = group.error || "解析失败";
+        msgDiv.textContent = group.error || "提取失败";
         left.append(urlDiv, msgDiv);
 
         const retryBtn = document.createElement("button");
@@ -456,7 +995,7 @@
 
       const authorWrap = document.createElement("div");
       authorWrap.className = "group-author";
-      authorWrap.appendChild(createAvatarEl(group));
+      authorWrap.appendChild(createAvatarEl(group.author_name, group.avatar_url));
 
       const info = document.createElement("div");
       info.className = "author-info";
@@ -467,7 +1006,7 @@
       nameSpan.textContent = group.author_name;
       const handleSpan = document.createElement("span");
       handleSpan.className = "author-handle";
-      handleSpan.textContent = `@${group.author_handle}`;
+      handleSpan.textContent = group.author_handle ? `@${group.author_handle}` : "";
       authorLine.append(nameSpan, handleSpan);
       if (group.source_note) {
         const note = document.createElement("span");
@@ -480,7 +1019,7 @@
         const textP = document.createElement("p");
         textP.className = "tweet-text";
         textP.textContent = group.text;
-        textP.title = "点击展开/收起全文";
+        textP.title = "点击展开或收起全文";
         textP.addEventListener("click", () => textP.classList.toggle("expanded"));
         info.appendChild(textP);
       }
@@ -494,7 +1033,7 @@
       if (gCnt) {
         const s = document.createElement("span");
         s.className = "type-summary gif";
-        s.textContent = `${gCnt} GIF`;
+        s.textContent = `${gCnt} 动图`;
         actions.appendChild(s);
       }
       if (vCnt) {
@@ -542,15 +1081,13 @@
 
       if (visible.length === 0) {
         const empty = document.createElement("div");
-        empty.style.cssText = "padding:18px;color:#6b7280;font-size:13px;";
-        empty.textContent = "这条推文没有找到可下载的媒体文件。";
+        empty.style.cssText = "padding:18px;color:#6c7770;font-size:13px;";
+        empty.textContent = "这条推文里没有可采收的动图、图片或视频。";
         card.appendChild(empty);
       } else {
         const grid = document.createElement("div");
         grid.className = "media-grid";
-        for (const item of visible) {
-          grid.appendChild(buildMediaTile(item, group));
-        }
+        for (const item of visible) grid.appendChild(buildMediaTile(item, group));
         card.appendChild(grid);
       }
 
@@ -560,29 +1097,42 @@
     syncToolbarAndDock();
   }
 
+  function showSkipBanner(skipped, newlyParsedCount) {
+    state.lastSkipped = skipped || [];
+    if (!state.lastSkipped.length) {
+      els.skipBanner.classList.add("hidden");
+      return;
+    }
+    els.skipBannerText.textContent = newlyParsedCount > 0
+      ? `本次新提取 ${newlyParsedCount} 条，已自动跳过 ${state.lastSkipped.length} 条已提取过的链接`
+      : `这 ${state.lastSkipped.length} 条链接之前都已提取过，已自动跳过（不重复采收）`;
+    els.skipBanner.classList.remove("hidden");
+  }
+
   async function retryParseGroup(groupIdx) {
     const group = state.groups[groupIdx];
     if (!group) return;
-    toast("正在重新解析这条链接...");
+    toast("正在重新提取这条链接...");
     try {
       const data = await api("/api/parse", {
         method: "POST",
-        body: JSON.stringify({ urls: [group.input_url] }),
+        body: JSON.stringify({ urls: [group.input_url], force: true, skip_duplicates: false }),
       });
       if (data.results && data.results[0]) {
         state.groups[groupIdx] = data.results[0];
         renderResults();
-        if (data.results[0].ok) toast("重新解析成功", "ok");
-        else toast(data.results[0].error || "仍然解析失败", "err");
+        loadParseHistory();
+        if (data.results[0].ok) toast("重新提取成功", "ok");
+        else toast(data.results[0].error || "仍然提取失败", "err");
       }
     } catch (err) {
       toast(err.message, "err");
     }
   }
 
-  async function handleParse() {
+  async function handleParse(overrideUrls = null, force = false) {
     if (state.parsing) return;
-    const urls = extractUrlsLocal(els.urlInput.value);
+    const urls = overrideUrls || extractUrlsLocal(els.urlInput.value);
     if (!urls.length) {
       toast("请先粘贴至少一条推文链接", "err");
       els.urlInput.focus();
@@ -593,34 +1143,58 @@
     els.btnParse.disabled = true;
     els.parseSpinner.classList.remove("hidden");
     els.parseIcon.classList.add("hidden");
-    els.parseBtnText.textContent = `解析中 (${urls.length})...`;
+    els.parseBtnText.textContent = `提取中 (${urls.length})...`;
 
     try {
       const data = await api("/api/parse", {
         method: "POST",
-        body: JSON.stringify({ urls }),
+        body: JSON.stringify({
+          urls,
+          skip_duplicates: force ? false : els.chkSkipDup.checked,
+          force,
+        }),
       });
       const incoming = data.results || [];
-      if (els.chkAppend.checked) {
-        const existingTweetIds = new Set(
-          state.groups.filter((g) => g.ok && g.tweet_id).map((g) => `${g.platform}:${g.tweet_id}`)
-        );
-        for (const g of incoming) {
-          const key = `${g.platform}:${g.tweet_id}`;
-          if (g.ok && existingTweetIds.has(key)) continue;
-          state.groups.push(g);
-        }
-      } else {
-        state.groups = incoming;
-        state.selected.clear();
-      }
-      renderResults();
+      const skipped = data.skipped || [];
       const s = data.summary || {};
-      if (s.failed > 0 && s.succeeded === 0) {
-        toast(`解析失败（${s.failed} 条链接），请检查代理或链接`, "err");
+
+      if (incoming.length > 0) {
+        if (els.chkAppend.checked || force) {
+          const existingKeys = new Set(state.groups.filter((g) => g.ok && g.key).map((g) => g.key));
+          for (const g of incoming) {
+            if (g.ok && existingKeys.has(g.key)) {
+              const idx = state.groups.findIndex((old) => old.ok && old.key === g.key);
+              if (idx >= 0) state.groups[idx] = g;
+            } else {
+              state.groups.push(g);
+              if (g.ok && g.key) existingKeys.add(g.key);
+            }
+          }
+        } else {
+          state.groups = incoming;
+          state.selected.clear();
+          state.cropMap.clear();
+        }
+        switchView("workspace");
+        renderResults();
+      }
+
+      if (force) {
+        els.skipBanner.classList.add("hidden");
+        state.lastSkipped = [];
+      } else {
+        showSkipBanner(skipped, s.succeeded || 0);
+      }
+
+      await loadParseHistory();
+
+      if (s.skipped > 0 && s.succeeded === 0 && s.failed === 0) {
+        toast(`已跳过 ${s.skipped} 条已提取链接，可点「载入旧卡片」查看`, "");
+      } else if (s.failed > 0 && s.succeeded === 0) {
+        toast(`提取失败（${s.failed} 条链接），请检查代理或链接`, "err");
       } else {
         toast(
-          `解析完成：${s.succeeded} 条成功${s.failed ? `、${s.failed} 条失败` : ""}，共 ${s.total_items} 项（${s.total_gifs} 个 GIF）`,
+          `提取完成：新增 ${s.succeeded} 条${s.skipped ? `、跳过 ${s.skipped} 条` : ""}${s.failed ? `、失败 ${s.failed} 条` : ""}，共 ${s.total_items} 项（${s.total_gifs} 张动图）`,
           "ok"
         );
       }
@@ -631,11 +1205,11 @@
       els.btnParse.disabled = false;
       els.parseSpinner.classList.add("hidden");
       els.parseIcon.classList.remove("hidden");
-      els.parseBtnText.textContent = "批量解析";
+      els.parseBtnText.textContent = "立即提取";
     }
   }
 
-  /* Lightbox */
+  /* 灯箱与 1:1 拖动框 */
   function getCropPos(itemId) {
     return state.cropMap.get(itemId) || { x: 0.5, y: 0.5 };
   }
@@ -672,10 +1246,8 @@
     const isControlledVideo = item.media_type === "video";
     const overlay = document.createElement("div");
     overlay.className = "crop-overlay";
-    if (isControlledVideo) {
-      // Let native video controls remain clickable; drag via the green handle pill.
-      overlay.style.pointerEvents = "none";
-    }
+    if (isControlledVideo) overlay.style.pointerEvents = "none";
+
     const tag = document.createElement("span");
     tag.className = "crop-tag";
     tag.style.cursor = "grab";
@@ -686,19 +1258,15 @@
     const layoutOverlay = () => {
       const rect = mediaEl.getBoundingClientRect();
       const boxRect = box.getBoundingClientRect();
-      const dispW = rect.width;
-      const dispH = rect.height;
-      if (!dispW || !dispH) return;
-      const side = Math.min(dispW, dispH);
-      const maxX = Math.max(0, dispW - side);
-      const maxY = Math.max(0, dispH - side);
+      if (!rect.width || !rect.height) return;
+      const side = Math.min(rect.width, rect.height);
+      const maxX = Math.max(0, rect.width - side);
+      const maxY = Math.max(0, rect.height - side);
       const pos = getCropPos(item.item_id);
-      const left = (rect.left - boxRect.left) + maxX * pos.x;
-      const top = (rect.top - boxRect.top) + maxY * pos.y;
       overlay.style.width = `${side}px`;
       overlay.style.height = `${side}px`;
-      overlay.style.left = `${left}px`;
-      overlay.style.top = `${top}px`;
+      overlay.style.left = `${(rect.left - boxRect.left) + maxX * pos.x}px`;
+      overlay.style.top = `${(rect.top - boxRect.top) + maxY * pos.y}px`;
     };
 
     const presets = isWide
@@ -778,21 +1346,46 @@
   }
 
   function renderLightboxItem() {
-    const entry = state.lightboxList[state.lightboxIndex];
-    if (!entry) return;
-    const { group, item } = entry;
-    const isSel = state.selected.has(item.item_id);
-    els.lbTitle.textContent = `${group.author_name} (@${group.author_handle}) · 第 ${state.lightboxIndex + 1} / ${state.lightboxList.length} 项`;
-    els.lbSelectBtn.textContent = isSel ? "已勾选（点击取消）" : "勾选此项";
-    els.lbSelectBtn.className = `btn btn-sm ${isSel ? "btn-primary" : "btn-soft"}`;
-
     els.lbMediaWrap.innerHTML = "";
     els.lbCropBar.innerHTML = "";
     els.lbCropBar.classList.add("hidden");
 
+    if (state.lightboxMode === "history") {
+      const entry = state.lightboxList[state.lightboxIndex];
+      if (!entry) return;
+      els.lbTitle.textContent = `${entry.filename} · 第 ${state.lightboxIndex + 1} / ${state.lightboxList.length} 张`;
+      els.lbActionBtn.textContent = "定位文件";
+      els.lbActionBtn.className = "btn btn-primary btn-sm";
+      els.lbKeysHint.textContent = "← / → 切换 · Esc 退出";
+
+      const box = document.createElement("div");
+      box.className = "lb-crop-box";
+      const img = document.createElement("img");
+      img.src = entry.file_url;
+      img.alt = entry.filename;
+      box.appendChild(img);
+      els.lbMediaWrap.appendChild(box);
+
+      const parts = [entry.date];
+      if (entry.width && entry.height) parts.push(`${entry.width}×${entry.height}`);
+      if (entry.size_bytes) parts.push(formatBytes(entry.size_bytes));
+      els.lbMeta.textContent = parts.join(" · ");
+      els.lbPrev.disabled = state.lightboxIndex <= 0;
+      els.lbNext.disabled = state.lightboxIndex >= state.lightboxList.length - 1;
+      return;
+    }
+
+    const entry = state.lightboxList[state.lightboxIndex];
+    if (!entry) return;
+    const { group, item } = entry;
+    const isSel = state.selected.has(item.item_id);
+    els.lbTitle.textContent = `${group.author_name} · 第 ${state.lightboxIndex + 1} / ${state.lightboxList.length} 项`;
+    els.lbActionBtn.textContent = isSel ? "已勾选（点此取消）" : "勾选此项";
+    els.lbActionBtn.className = `btn btn-sm ${isSel ? "btn-primary" : "btn-soft"}`;
+    els.lbKeysHint.textContent = "拖动绿框调重点 · ← / → 切换 · 空格 勾选 · Esc 退出";
+
     const box = document.createElement("div");
     box.className = "lb-crop-box";
-
     let mediaEl;
     if (item.media_type === "gif") {
       mediaEl = document.createElement("video");
@@ -818,8 +1411,7 @@
     box.appendChild(mediaEl);
     els.lbMediaWrap.appendChild(box);
 
-    const parts = [];
-    parts.push(item.media_type === "gif" ? "GIF 动图" : item.media_type === "video" ? "视频" : "图片");
+    const parts = [item.media_type === "gif" ? "动图 GIF" : item.media_type === "video" ? "视频" : "图片"];
     if (item.width && item.height) parts.push(`${item.width}×${item.height}`);
     if (item.duration) parts.push(`${Number(item.duration).toFixed(1)} 秒`);
     if (item.alt_text) parts.push(item.alt_text);
@@ -833,8 +1425,18 @@
     const visible = getVisibleItems();
     const idx = visible.findIndex((x) => x.item.item_id === itemId);
     if (idx < 0) return;
+    state.lightboxMode = "media";
     state.lightboxList = visible;
     state.lightboxIndex = idx;
+    els.lightbox.classList.remove("hidden");
+    renderLightboxItem();
+  }
+
+  function openHistoryLightbox(list, idx) {
+    if (!list.length) return;
+    state.lightboxMode = "history";
+    state.lightboxList = list;
+    state.lightboxIndex = Math.max(0, Math.min(list.length - 1, idx));
     els.lightbox.classList.remove("hidden");
     renderLightboxItem();
   }
@@ -846,7 +1448,7 @@
     els.lbCropBar.classList.add("hidden");
   }
 
-  /* Download Jobs & Drawer */
+  /* 下载队列抽屉 */
   function openDrawer() {
     els.drawerBackdrop.classList.remove("hidden");
     els.drawer.classList.remove("hidden");
@@ -882,7 +1484,7 @@
   function renderJobs() {
     updateDrawerBadge();
     if (!state.jobs.length) {
-      els.drawerBody.innerHTML = `<div class="drawer-empty">还没有下载任务，勾选喜欢的动图后点击「下载已选」开始。</div>`;
+      els.drawerBody.innerHTML = `<div class="drawer-empty">还没有下载任务，勾选喜欢的动图后点「收下已选」开始吧。</div>`;
       return;
     }
 
@@ -899,10 +1501,13 @@
       const hLeft = document.createElement("div");
       const title = document.createElement("div");
       title.className = "job-title";
-      title.textContent = `${PRESET_LABELS[job.preset] || job.preset} · ${job.done}/${job.total} 完成`;
+      title.textContent = `${PRESET_LABELS[job.preset] || job.preset} · ${job.done}/${job.total} 已收`;
       const meta = document.createElement("div");
       meta.className = "job-meta";
-      meta.textContent = job.errors > 0 ? `失败 ${job.errors} 项 · ${shortPath(job.download_dir)}` : shortPath(job.download_dir);
+      const timeTag = job.time_text ? `${job.time_text} · ` : "";
+      meta.textContent = job.errors > 0
+        ? `${timeTag}失败 ${job.errors} 项 · ${shortPath(job.download_dir)}`
+        : `${timeTag}${shortPath(job.download_dir)}`;
       hLeft.append(title, meta);
 
       const hRight = document.createElement("div");
@@ -1033,16 +1638,16 @@
         const latest = state.jobs[0];
         if (latest) {
           if (latest.errors > 0) {
-            toast(`下载完成：${latest.done} 成功，${latest.errors} 失败`, "err");
+            toast(`采收完成：${latest.done} 成功，${latest.errors} 失败`, "err");
           } else {
-            toast(`全部完成！已导出 ${latest.done} 个文件到下载目录`, "ok");
+            toast(`全部收好！已保存到 ${shortPath(latest.download_dir)}`, "ok");
           }
         }
+        loadDownloadHistory();
+        loadParseHistory();
         stopPolling();
       }
-    } catch (_) {
-      // Ignore transient poll errors.
-    }
+    } catch (_) {}
   }
 
   function startPolling() {
@@ -1069,6 +1674,7 @@
           preset: state.preset,
           square_mode: els.optSquareMode.value,
           width: Number(els.optWidth.value),
+          folder_by_date: state.config?.folder_by_date !== false,
           crop_map: Object.fromEntries(state.cropMap),
         }),
       });
@@ -1082,7 +1688,7 @@
     }
   }
 
-  /* Settings */
+  /* 设置 */
   function syncCookiesField() {
     els.cookiesFileField.classList.toggle("hidden", els.cfgCookiesSource.value !== "file");
   }
@@ -1091,25 +1697,25 @@
     state.config = cfg;
     state.preset = cfg.default_preset || "wechat_1m";
     els.optSquareMode.value = cfg.square_mode || "crop";
+    els.chkSkipDup.checked = cfg.skip_extracted !== false;
     const allowedWidths = ["240", "320", "480", "640"];
     els.optWidth.value = allowedWidths.includes(String(cfg.default_width)) ? String(cfg.default_width) : "320";
-    els.dockPathText.textContent = shortPath(cfg.download_dir);
-    els.dockPathChip.title = `点击打开：${cfg.download_dir}`;
 
     const hasYtdlp = Boolean(cfg.ytdlp_path);
     const hasFfmpeg = Boolean(cfg.ffmpeg_path);
     if (hasYtdlp && hasFfmpeg) {
-      els.envPill.textContent = "yt-dlp · ffmpeg 就绪";
+      els.envPill.textContent = "解析与动图引擎就绪";
       els.envPill.className = "env-pill ok";
+      els.envPill.title = "yt-dlp 与 ffmpeg 均已就绪";
     } else {
       const missing = [];
       if (!hasYtdlp) missing.push("yt-dlp");
       if (!hasFfmpeg) missing.push("ffmpeg");
       els.envPill.textContent = `缺少 ${missing.join(" / ")}`;
       els.envPill.className = "env-pill warn";
+      els.envPill.title = `请安装缺少的工具：${missing.join("、")}`;
     }
-    els.settingsToolInfo.textContent = `yt-dlp: ${hasYtdlp ? "已就绪" : "未找到"} · ffmpeg: ${hasFfmpeg ? "已就绪" : "未找到"}`;
-    els.historyCount.textContent = cfg.history_count || 0;
+    els.settingsToolInfo.textContent = `yt-dlp：${hasYtdlp ? "已就绪" : "未找到"} · ffmpeg：${hasFfmpeg ? "已就绪" : "未找到"}`;
     syncToolbarAndDock();
   }
 
@@ -1123,10 +1729,12 @@
     els.cfgConcurrency.value = String(cfg.concurrency || 3);
     els.cfgFps.value = String(cfg.default_fps || 12);
     els.cfgMaxSeconds.value = String(cfg.max_gif_seconds || 10);
+    els.cfgFolderByDate.checked = cfg.folder_by_date !== false;
+    els.cfgSkipExtracted.checked = cfg.skip_extracted !== false;
     els.cfgPhotoToGif.checked = Boolean(cfg.photo_to_gif);
     els.cfgSubfolder.checked = Boolean(cfg.subfolder_per_tweet);
-    els.historyCount.textContent = cfg.history_count || 0;
     syncCookiesField();
+    syncTabCounts();
     els.settingsModal.classList.remove("hidden");
   }
 
@@ -1146,6 +1754,8 @@
           concurrency: Number(els.cfgConcurrency.value),
           default_fps: Number(els.cfgFps.value),
           max_gif_seconds: Number(els.cfgMaxSeconds.value),
+          folder_by_date: els.cfgFolderByDate.checked,
+          skip_extracted: els.cfgSkipExtracted.checked,
           photo_to_gif: els.cfgPhotoToGif.checked,
           subfolder_per_tweet: els.cfgSubfolder.checked,
           default_preset: state.preset,
@@ -1155,13 +1765,45 @@
       });
       applyConfigToUI(updated);
       closeSettings();
-      toast("设置已保存", "ok");
+      toast("偏好设置已保存", "ok");
     } catch (err) {
       toast(err.message, "err");
     }
   }
 
-  /* Wire events */
+  async function clearParseHistoryAll() {
+    try {
+      await api("/api/parse-history/clear", { method: "POST" });
+      state.parseHistory = [];
+      if (state.config) state.config.parse_history_count = 0;
+      els.skipBanner.classList.add("hidden");
+      syncTabCounts();
+      renderHomeOverview();
+      renderParseHistory();
+      toast("已清空提取历史", "ok");
+    } catch (err) {
+      toast(err.message, "err");
+    }
+  }
+
+  async function clearDownloadHistoryAll() {
+    try {
+      await api("/api/history/clear", { method: "POST" });
+      state.downloadHistory = [];
+      if (state.config) state.config.history_count = 0;
+      for (const g of state.groups) {
+        if (g.ok) g.items.forEach((i) => { i.downloaded = false; });
+      }
+      renderResults();
+      renderHomeOverview();
+      renderDownloadHistory();
+      toast("已清空已存记录（磁盘文件仍保留）", "ok");
+    } catch (err) {
+      toast(err.message, "err");
+    }
+  }
+
+  /* 事件绑定 */
   function bindEvents() {
     els.urlInput.addEventListener("input", updateDetectedCount);
     els.urlInput.addEventListener("paste", (ev) => {
@@ -1171,9 +1813,7 @@
       const cleaned = clip.replace(/([^\s])(https?:\/\/)/gi, "$1\n$2");
       const start = els.urlInput.selectionStart ?? els.urlInput.value.length;
       const end = els.urlInput.selectionEnd ?? els.urlInput.value.length;
-      const before = els.urlInput.value.slice(0, start);
-      const after = els.urlInput.value.slice(end);
-      els.urlInput.value = `${before}${cleaned}${after}`;
+      els.urlInput.value = `${els.urlInput.value.slice(0, start)}${cleaned}${els.urlInput.value.slice(end)}`;
       const pos = start + cleaned.length;
       els.urlInput.setSelectionRange(pos, pos);
       updateDetectedCount();
@@ -1185,7 +1825,7 @@
       }
     });
 
-    els.btnParse.addEventListener("click", handleParse);
+    els.btnParse.addEventListener("click", () => handleParse());
     els.btnPaste.addEventListener("click", async () => {
       try {
         const text = await navigator.clipboard.readText();
@@ -1209,6 +1849,36 @@
       els.urlInput.focus();
     });
 
+    els.chkSkipDup.addEventListener("change", () => {
+      api("/api/config", {
+        method: "POST",
+        body: JSON.stringify({ skip_extracted: els.chkSkipDup.checked }),
+      }).then((cfg) => { state.config = cfg; }).catch(() => {});
+    });
+
+    els.btnLoadSkipped.addEventListener("click", () => {
+      const hashes = state.lastSkipped.map((x) => x.key_hash).filter(Boolean);
+      loadFromParseHistory(hashes);
+      els.skipBanner.classList.add("hidden");
+    });
+    els.btnForceReparse.addEventListener("click", () => {
+      const urls = state.lastSkipped.map((x) => x.url).filter(Boolean);
+      if (urls.length) handleParse(urls, true);
+    });
+    els.btnCloseSkipBanner.addEventListener("click", () => {
+      els.skipBanner.classList.add("hidden");
+    });
+
+    els.viewTabs.addEventListener("click", (ev) => {
+      const tab = ev.target.closest(".view-tab");
+      if (!tab) return;
+      switchView(tab.dataset.view);
+    });
+
+    els.btnRefreshDownloads.addEventListener("click", loadDownloadHistory);
+    els.btnRefreshParses.addEventListener("click", loadParseHistory);
+    els.btnClearParseHistoryTop.addEventListener("click", clearParseHistoryAll);
+
     els.filterTabs.addEventListener("click", (ev) => {
       const btn = ev.target.closest(".seg-btn");
       if (!btn) return;
@@ -1225,16 +1895,13 @@
         }
       }
       renderResults();
-      toast(count ? `已勾选全部 ${count} 个 GIF` : "当前列表没有 GIF");
+      toast(count ? `已勾选全部 ${count} 张动图` : "当前列表没有动图");
     });
 
     els.btnSelectVisible.addEventListener("click", () => {
-      for (const { item } of getVisibleItems()) {
-        state.selected.add(item.item_id);
-      }
+      for (const { item } of getVisibleItems()) state.selected.add(item.item_id);
       renderResults();
     });
-
     els.btnInvertVisible.addEventListener("click", () => {
       for (const { item } of getVisibleItems()) {
         if (state.selected.has(item.item_id)) state.selected.delete(item.item_id);
@@ -1242,18 +1909,17 @@
       }
       renderResults();
     });
-
     els.btnClearSelection.addEventListener("click", () => {
       state.selected.clear();
       renderResults();
     });
-
     els.btnClearResults.addEventListener("click", () => {
       state.groups = [];
       state.selected.clear();
       state.cropMap.clear();
       state.filter = "all";
       renderResults();
+      renderHomeOverview();
     });
 
     els.presetGroup.addEventListener("click", (ev) => {
@@ -1287,15 +1953,19 @@
 
     els.btnDownload.addEventListener("click", handleDownload);
 
-    const openCurrentFolder = () => {
-      api("/api/open-folder", {
-        method: "POST",
-        body: JSON.stringify({ path: state.config?.download_dir || "" }),
-      }).catch((err) => toast(err.message, "err"));
+    const openBaseFolder = () => {
+      api("/api/open-folder", { method: "POST", body: JSON.stringify({ path: "" }) })
+        .catch((err) => toast(err.message, "err"));
     };
-    els.btnOpenFolder.addEventListener("click", openCurrentFolder);
-    els.dockPathChip.addEventListener("click", openCurrentFolder);
-    els.btnDrawerOpenFolder.addEventListener("click", openCurrentFolder);
+    const openTodayFolder = () => {
+      const todayPath = getTargetDirDisplay();
+      api("/api/open-folder", { method: "POST", body: JSON.stringify({ path: todayPath }) })
+        .catch(() => openBaseFolder());
+    };
+    els.btnOpenFolder.addEventListener("click", openBaseFolder);
+    els.btnDownloadsOpenDir.addEventListener("click", openBaseFolder);
+    els.btnDrawerOpenFolder.addEventListener("click", openTodayFolder);
+    els.dockPathChip.addEventListener("click", openTodayFolder);
 
     els.btnToggleDrawer.addEventListener("click", () => {
       if (els.drawer.classList.contains("hidden")) openDrawer();
@@ -1303,6 +1973,15 @@
     });
     els.btnCloseDrawer.addEventListener("click", closeDrawer);
     els.drawerBackdrop.addEventListener("click", closeDrawer);
+    els.btnClearJobs.addEventListener("click", async () => {
+      try {
+        await api("/api/jobs/clear", { method: "POST" });
+        await refreshJobs();
+        toast("已清空下载队列记录");
+      } catch (err) {
+        toast(err.message, "err");
+      }
+    });
 
     els.btnOpenSettings.addEventListener("click", openSettings);
     els.btnCloseSettings.addEventListener("click", closeSettings);
@@ -1338,22 +2017,10 @@
         toast(err.message, "err");
       }
     });
-    els.btnClearHistory.addEventListener("click", async () => {
-      try {
-        await api("/api/history/clear", { method: "POST" });
-        if (state.config) state.config.history_count = 0;
-        els.historyCount.textContent = "0";
-        for (const g of state.groups) {
-          if (g.ok) g.items.forEach((i) => { i.downloaded = false; });
-        }
-        renderResults();
-        toast("已清空下载记录", "ok");
-      } catch (err) {
-        toast(err.message, "err");
-      }
-    });
+    els.btnClearParseHistory.addEventListener("click", clearParseHistoryAll);
+    els.btnClearHistory.addEventListener("click", clearDownloadHistoryAll);
 
-    /* Lightbox events */
+    /* 灯箱事件 */
     els.lbClose.addEventListener("click", closeLightbox);
     els.lightbox.addEventListener("click", (ev) => {
       if (ev.target === els.lightbox) closeLightbox();
@@ -1370,7 +2037,15 @@
         renderLightboxItem();
       }
     });
-    els.lbSelectBtn.addEventListener("click", () => {
+    els.lbActionBtn.addEventListener("click", () => {
+      if (state.lightboxMode === "history") {
+        const entry = state.lightboxList[state.lightboxIndex];
+        if (entry?.path) {
+          api("/api/reveal-file", { method: "POST", body: JSON.stringify({ path: entry.path }) })
+            .catch((err) => toast(err.message, "err"));
+        }
+        return;
+      }
       const entry = state.lightboxList[state.lightboxIndex];
       if (!entry) return;
       toggleSelect(entry.item.item_id);
@@ -1386,7 +2061,7 @@
         } else if (ev.key === "ArrowRight" && state.lightboxIndex < state.lightboxList.length - 1) {
           state.lightboxIndex++;
           renderLightboxItem();
-        } else if (ev.key === " ") {
+        } else if (ev.key === " " && state.lightboxMode === "media") {
           ev.preventDefault();
           const entry = state.lightboxList[state.lightboxIndex];
           if (entry) {
@@ -1411,7 +2086,7 @@
       els.envPill.className = "env-pill warn";
       toast(err.message, "err");
     }
-    refreshJobs();
+    await Promise.all([loadDownloadHistory(), loadParseHistory(), refreshJobs()]);
   }
 
   init();

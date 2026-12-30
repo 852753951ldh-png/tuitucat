@@ -8,7 +8,7 @@
 
 ## 请勿提交或分享以下内容
 - `downloads/`（已下载的第三方媒体文件）
-- `history.json`（本地下载历史记录）
+- `history.json` / `parse_history.json` / `jobs.json`（本地已存表情记录、提取历史与任务记录）
 - `config.json`（可能包含本地代理地址或文件路径）
 - `cookies.txt` 或包含账号凭据的文件
 - `app.log` 或包含个人路径、Cookie 的截图/报错日志

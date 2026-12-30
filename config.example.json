@@ -11,5 +11,7 @@
   "default_fps": 12,
   "square_mode": "crop",
   "photo_to_gif": false,
-  "subfolder_per_tweet": false
+  "folder_by_date": true,
+  "subfolder_per_tweet": false,
+  "skip_extracted": true
 }
