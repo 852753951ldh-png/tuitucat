@@ -1,31 +1,34 @@
 /* =========================================================
-   推图猫 · 纸贴动效主题 (Motion & Tactile Sticker Craft)
-   灵感融合：catcursor.space 纸贴猫爪交互 + 灵动视差微动效
+   推图猫 · 纸贴奔跑黑猫动效（参考 catcursor.space）
+   - 全身流线剪影 + 纯白纸贴描边 + 琥珀圆眼
+   - 页面滚动时追着毛线球在界面上奔跑互动
+   - 光标伴行（走/跑/扑/卷球/打盹，悬停按钮自动避让）
    ========================================================= */
 
 :root {
-  --tape-amber: #f3c84d;
-  --tape-amber-deep: #d99f1f;
+  --tape-amber: #f2c14e;
+  --tape-amber-deep: #d9a01f;
+  --yarn-coral: #d8573d;
+  --cat-ink: #161614;
   --spring: cubic-bezier(0.22, 1.35, 0.36, 1);
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* 温润哑光纸感背景 */
 body {
-  background-color: #efefe9;
+  background-color: #ecece7;
   background-image:
-    radial-gradient(circle at 14% 8%, rgba(7, 193, 96, 0.08), transparent 34%),
-    radial-gradient(circle at 86% 12%, rgba(243, 200, 77, 0.14), transparent 32%),
-    radial-gradient(circle at 50% 96%, rgba(255, 107, 53, 0.07), transparent 38%),
-    radial-gradient(rgba(24, 32, 27, 0.032) 1px, transparent 0);
-  background-size: auto, auto, auto, 22px 22px;
+    radial-gradient(circle at 12% 8%, rgba(242, 193, 78, 0.12), transparent 36%),
+    radial-gradient(circle at 88% 12%, rgba(7, 193, 96, 0.06), transparent 34%),
+    radial-gradient(rgba(22, 22, 20, 0.03) 1px, transparent 0);
+  background-size: auto, auto, 24px 24px;
   background-attachment: fixed;
 }
 
 /* 顶部动效开关小胶囊 */
 .motion-toggle {
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.86);
+  background: rgba(255, 255, 255, 0.9);
   color: var(--text-secondary);
   font-family: inherit;
   font-size: 12px;
@@ -36,7 +39,7 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  box-shadow: 0 2px 6px rgba(24, 32, 27, 0.05);
+  box-shadow: 0 2px 6px rgba(22, 22, 20, 0.05);
   transition: transform 0.18s var(--spring), background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
 }
 
@@ -47,29 +50,20 @@ body {
 }
 
 .motion-toggle.active {
-  background: #fff8df;
-  border-color: #f0ca59;
-  color: #8c5f04;
+  background: #fff7dc;
+  border-color: #ecc551;
+  color: #7d5302;
 }
 
-.motion-toggle .paw-dot {
-  display: inline-block;
-  transition: transform 0.28s var(--spring);
-}
-
-.motion-toggle.active:hover .paw-dot {
-  transform: rotate(-18deg) scale(1.18);
-}
-
-/* 纸贴质感圆角与边框 */
+/* 纸贴质感圆角卡片 */
 .input-card,
 .group-card,
 .shelf-card,
 .welcome-banner,
 .parse-card {
   position: relative;
-  border: 1.5px solid #e6e8e1;
-  box-shadow: 0 6px 24px rgba(24, 32, 27, 0.06), 0 1px 0 rgba(255, 255, 255, 0.9) inset;
+  border: 1.5px solid #e4e5de;
+  box-shadow: 0 6px 24px rgba(22, 22, 20, 0.055), 0 1px 0 rgba(255, 255, 255, 0.92) inset;
 }
 
 .input-card {
@@ -77,16 +71,13 @@ body {
   z-index: 12;
 }
 
-/* ===== 撕边和纸胶带（输入卡片角标，绝不遮挡按钮） ===== */
+/* 撕边和纸胶带角标 */
 .ct-corner-charm {
   position: absolute;
   top: -13px;
   right: 18px;
   z-index: 20;
   pointer-events: none;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
 }
 
 .ct-tape {
@@ -95,80 +86,32 @@ body {
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.02em;
-  color: #5d3f03;
-  background: linear-gradient(100deg, rgba(248, 211, 98, 0.94), rgba(242, 193, 66, 0.97));
+  color: #543802;
+  background: linear-gradient(100deg, rgba(247, 212, 102, 0.95), rgba(235, 184, 58, 0.97));
   transform: rotate(3deg);
   clip-path: polygon(
     2% 0%, 98% 2%, 100% 24%, 97% 52%, 100% 80%, 98% 100%,
     2% 98%, 0% 74%, 3% 48%, 0% 18%
   );
-  box-shadow: 0 4px 10px rgba(120, 82, 8, 0.16);
+  box-shadow: 0 4px 10px rgba(110, 74, 6, 0.16);
   overflow: hidden;
-  pointer-events: auto;
-  cursor: default;
-  transition: transform 0.28s var(--spring);
-}
-
-.ct-tape:hover {
-  transform: rotate(0deg) scale(1.04);
-}
-
-/* 欢迎卡里悬垂在猫猫身旁的摇摆逗猫棒 */
-.ct-toy-swing {
-  position: absolute;
-  top: -8px;
-  right: -12px;
-  z-index: 4;
-  transform-origin: 50% 0%;
-  animation: ctSway 3.8s ease-in-out infinite alternate;
-  filter: drop-shadow(0 5px 8px rgba(24, 32, 27, 0.14));
-  pointer-events: auto;
-  cursor: pointer;
 }
 
 .ct-tape::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(105deg, transparent 22%, rgba(255, 255, 255, 0.56) 48%, transparent 72%);
+  background: linear-gradient(105deg, transparent 22%, rgba(255, 255, 255, 0.55) 48%, transparent 72%);
   transform: translateX(-140%);
   animation: tapeSweep 3.8s ease-in-out infinite;
 }
 
 @keyframes tapeSweep {
-  0%, 28% { transform: translateX(-140%); }
-  58%, 100% { transform: translateX(140%); }
+  0%, 30% { transform: translateX(-140%); }
+  62%, 100% { transform: translateX(140%); }
 }
 
-.ct-toy-swing:hover {
-  animation-duration: 1.05s;
-}
-
-.ct-toy-swing.excited {
-  animation: ctSwingFast 0.48s ease-in-out 4 alternate;
-}
-
-.ct-feathers {
-  transform-origin: 24px 36px;
-  animation: ctFlutter 3.8s ease-in-out -0.55s infinite alternate;
-}
-
-@keyframes ctSway {
-  from { transform: rotate(6deg); }
-  to { transform: rotate(-6deg); }
-}
-
-@keyframes ctSwingFast {
-  from { transform: rotate(15deg); }
-  to { transform: rotate(-15deg); }
-}
-
-@keyframes ctFlutter {
-  from { transform: rotate(-4deg); }
-  to { transform: rotate(4deg); }
-}
-
-/* ===== 主按钮微光扫过 & 弹性按压 ===== */
+/* 主按钮微光扫过 & 弹性按压 */
 .btn-parse,
 .btn-download {
   position: relative;
@@ -181,15 +124,15 @@ body {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(108deg, transparent 24%, rgba(255, 255, 255, 0.28) 50%, transparent 74%);
+  background: linear-gradient(108deg, transparent 24%, rgba(255, 255, 255, 0.25) 50%, transparent 74%);
   transform: translateX(-140%);
-  animation: ctaShimmer 3.6s ease-in-out infinite;
+  animation: ctaShimmer 3.8s ease-in-out infinite;
   pointer-events: none;
 }
 
 @keyframes ctaShimmer {
-  0%, 35% { transform: translateX(-140%); }
-  70%, 100% { transform: translateX(140%); }
+  0%, 38% { transform: translateX(-140%); }
+  72%, 100% { transform: translateX(140%); }
 }
 
 .btn:hover:not(:disabled),
@@ -205,22 +148,20 @@ body {
   transform: scale(0.95) translateY(0) !important;
 }
 
-/* 顶部小猫 Logo 悬浮弹性点头 */
 .brand-logo {
   transition: transform 0.28s var(--spring), box-shadow 0.2s ease;
-  cursor: pointer;
 }
 
 .brand-logo:hover {
-  transform: rotate(-8deg) scale(1.1);
-  box-shadow: 0 7px 18px rgba(7, 193, 96, 0.34);
+  transform: rotate(-7deg) scale(1.08);
+  box-shadow: 0 7px 18px rgba(7, 193, 96, 0.3);
 }
 
-/* ===== 卡片入场弹性动效 + 光泽跟随 ===== */
+/* 卡片入场弹性动效 + 光泽跟随 */
 @keyframes cardSpringIn {
   from {
     opacity: 0;
-    transform: translateY(14px) scale(0.975);
+    transform: translateY(12px) scale(0.98);
   }
   to {
     opacity: 1;
@@ -229,13 +170,12 @@ body {
 }
 
 .anim-enter {
-  animation: cardSpringIn 0.42s var(--ease-out-expo) both;
+  animation: cardSpringIn 0.38s var(--ease-out-expo) both;
 }
 
 .media-tile,
 .sticker-card {
   transition: transform 0.22s var(--spring), border-color 0.16s ease, box-shadow 0.22s ease;
-  will-change: transform;
 }
 
 .media-tile::before,
@@ -246,10 +186,10 @@ body {
   z-index: 6;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.2s ease;
+  transition: opacity 0.18s ease;
   background: radial-gradient(
-    220px circle at var(--mx, 50%) var(--my, 50%),
-    rgba(255, 255, 255, 0.28),
+    200px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(255, 255, 255, 0.25),
     transparent 62%
   );
 }
@@ -260,17 +200,17 @@ body {
 }
 
 .media-tile:hover {
-  transform: translateY(-4px) rotate(-0.4deg) scale(1.015);
-  box-shadow: 0 12px 26px rgba(24, 32, 27, 0.11);
+  transform: translateY(-4px) rotate(-0.35deg) scale(1.015);
+  box-shadow: 0 12px 26px rgba(22, 22, 20, 0.11);
 }
 
 .sticker-card:hover {
-  transform: translateY(-5px) rotate(0.5deg) scale(1.022);
-  box-shadow: 0 12px 28px rgba(24, 32, 27, 0.12);
+  transform: translateY(-4px) rotate(0.45deg) scale(1.02);
+  box-shadow: 0 12px 26px rgba(22, 22, 20, 0.11);
 }
 
 .media-tile.selected {
-  animation: tilePickPop 0.28s var(--spring);
+  animation: tilePickPop 0.26s var(--spring);
 }
 
 @keyframes tilePickPop {
@@ -279,28 +219,18 @@ body {
   100% { transform: scale(1); }
 }
 
-.parse-card {
-  transition: transform 0.2s var(--spring), box-shadow 0.2s ease, border-color 0.16s ease;
-}
-
-.parse-card:hover {
-  transform: translateY(-2px);
-  border-color: #d6dad2;
-  box-shadow: 0 10px 24px rgba(24, 32, 27, 0.08);
-}
-
-/* 抽屉与灯箱平滑弹出 */
+/* 弹窗 / 抽屉平滑弹出 */
 .modal-backdrop:not(.hidden) {
   animation: fadeBackdrop 0.2s ease both;
 }
 
 .modal-backdrop:not(.hidden) .lightbox-card,
 .modal-backdrop:not(.hidden) .modal-card {
-  animation: modalPop 0.3s var(--spring) both;
+  animation: modalPop 0.28s var(--spring) both;
 }
 
 .drawer:not(.hidden) {
-  animation: drawerSlideIn 0.3s var(--ease-out-expo) both;
+  animation: drawerSlideIn 0.28s var(--ease-out-expo) both;
 }
 
 @keyframes fadeBackdrop {
@@ -309,248 +239,178 @@ body {
 }
 
 @keyframes modalPop {
-  from { opacity: 0; transform: scale(0.92) translateY(14px); }
+  from { opacity: 0; transform: scale(0.93) translateY(12px); }
   to { opacity: 1; transform: scale(1) translateY(0); }
 }
 
 @keyframes drawerSlideIn {
-  from { transform: translateX(48px); opacity: 0.7; }
+  from { transform: translateX(44px); opacity: 0.72; }
   to { transform: translateX(0); opacity: 1; }
 }
 
-/* ===== 欢迎区互动纸贴小猫（眼球跟随 + 摸头爱心） ===== */
+/* 欢迎卡干净布局（不塞丑绿色圆头） */
 .welcome-banner {
-  background: linear-gradient(125deg, #ffffff 0%, #f1fbf4 58%, #fff6e5 100%);
-  overflow: visible;
-}
-
-.welcome-mascot-wrap {
-  position: relative;
-  width: 142px;
-  height: 112px;
-  margin-right: 10px;
-  flex-shrink: 0;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  user-select: none;
+  background: linear-gradient(125deg, #ffffff 0%, #f5faf6 60%, #fff8ea 100%);
 }
 
 .welcome-stats {
   margin-left: auto;
 }
 
-.mascot-mat {
-  position: absolute;
-  bottom: 4px;
-  width: 112px;
-  height: 44px;
-  border-radius: 50%;
-  background: radial-gradient(ellipse at 50% 45%, #f7cf5d 0%, #eab93b 100%);
-  box-shadow: 0 5px 14px rgba(196, 146, 22, 0.22);
-}
-
-.mascot-svg {
-  position: relative;
-  width: 96px;
-  height: 96px;
-  z-index: 2;
-  filter: drop-shadow(0 6px 10px rgba(24, 32, 27, 0.14));
-  transform-origin: 50% 88%;
-  animation: mascotBreathe 3.2s ease-in-out infinite;
-  transition: transform 0.24s var(--spring);
-}
-
-.welcome-mascot-wrap:hover .mascot-svg {
-  transform: translateY(-4px) scale(1.06);
-}
-
-.welcome-mascot-wrap.petted .mascot-svg {
-  animation: mascotJump 0.5s var(--spring);
-}
-
-.mascot-tail {
-  transform-origin: 76px 76px;
-  animation: tailWag 2.8s ease-in-out infinite;
-}
-
-.welcome-mascot-wrap:hover .mascot-tail,
-body.cat-busy .mascot-tail {
-  animation-duration: 0.7s;
-}
-
-body.cat-busy .mascot-svg {
-  animation: mascotBusyBob 0.55s ease-in-out infinite alternate;
-}
-
-.mascot-zzz {
-  position: absolute;
-  top: 2px;
-  right: 8px;
-  font-size: 12px;
-  font-weight: 800;
-  color: #8c6d1f;
-  opacity: 0;
+/* ===== 滚动奔跑黑猫 & 滚动毛线球轨道（固定在底部安全边/页面底部跑动） ===== */
+#scrollTrack {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 76px;
   pointer-events: none;
-  z-index: 4;
+  z-index: 38;
+  overflow: visible;
 }
 
-.welcome-mascot-wrap.sleepy .mascot-zzz {
-  animation: zzzFloat 2.4s ease-in-out infinite;
+/* 底部悬浮导出栏打开时，让黑猫乖乖跳到导出栏上方奔跑 */
+body.dock-open #scrollTrack {
+  bottom: 66px;
 }
 
-.mascot-mood-bubble {
+#runnerCatWrap {
   position: absolute;
-  top: -10px;
-  left: -18px;
-  background: #fff;
-  color: #18201b;
-  border: 2px solid #18201b;
+  bottom: 2px;
+  left: 0;
+  width: 96px;
+  height: 72px;
+  pointer-events: auto;
+  cursor: pointer;
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+  filter: drop-shadow(0 4px 6px rgba(10, 10, 8, 0.16));
+}
+
+#runnerCatCanvas {
+  width: 96px;
+  height: 72px;
+  display: block;
+}
+
+#yarnBall {
+  position: absolute;
+  bottom: 6px;
+  left: 0;
+  width: 30px;
+  height: 30px;
+  pointer-events: none;
+  will-change: transform;
+  filter: drop-shadow(0 3px 5px rgba(10, 10, 8, 0.16));
+}
+
+/* 气泡（喵！/ 收好啦！/ Zzz） */
+.cat-bubble {
+  position: absolute;
+  top: -16px;
+  left: 50%;
+  transform: translateX(-50%) scale(0.7);
+  background: #ffffff;
+  color: #161614;
+  border: 2px solid #161614;
   border-radius: 999px;
   font-size: 10.5px;
   font-weight: 800;
-  padding: 2px 8px;
+  line-height: 1;
+  padding: 4px 8px;
   white-space: nowrap;
   opacity: 0;
-  transform: scale(0.75) translateY(4px);
-  transition: opacity 0.2s ease, transform 0.24s var(--spring);
   pointer-events: none;
-  z-index: 5;
-  box-shadow: 0 3px 8px rgba(24, 32, 27, 0.12);
+  transition: opacity 0.18s ease, transform 0.24s var(--spring);
+  box-shadow: 0 3px 8px rgba(10, 10, 8, 0.14);
 }
 
-.mascot-mood-bubble.show {
+.cat-bubble.show {
   opacity: 1;
-  transform: scale(1) translateY(0);
+  transform: translateX(-50%) scale(1);
 }
 
-@keyframes mascotBreathe {
-  0%, 100% { transform: scaleY(1) translateY(0); }
-  50% { transform: scaleY(1.032) scaleX(0.985) translateY(-1.5px); }
-}
-
-@keyframes mascotBusyBob {
-  from { transform: translateY(0) rotate(-3deg); }
-  to { transform: translateY(-6px) rotate(3deg); }
-}
-
-@keyframes mascotJump {
-  0% { transform: scale(1); }
-  30% { transform: scale(1.12, 0.9) translateY(3px); }
-  65% { transform: scale(0.96, 1.08) translateY(-10px); }
-  100% { transform: scale(1) translateY(0); }
-}
-
-@keyframes tailWag {
-  0%, 100% { transform: rotate(-6deg); }
-  50% { transform: rotate(12deg); }
-}
-
-@keyframes zzzFloat {
-  0% { opacity: 0; transform: translate(0, 6px) scale(0.8); }
-  35% { opacity: 0.95; }
-  100% { opacity: 0; transform: translate(10px, -16px) scale(1.12); }
-}
-
-/* 浮动爱心 / 猫爪粒子 */
-.float-heart {
-  position: fixed;
-  pointer-events: none;
-  z-index: 9998;
-  font-size: 16px;
-  line-height: 1;
-  animation: heartRise 1.05s var(--ease-out-expo) forwards;
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.12));
-}
-
-@keyframes heartRise {
-  0% {
-    opacity: 1;
-    transform: translate(-50%, -50%) scale(0.6) rotate(var(--r, 0deg));
-  }
-  100% {
-    opacity: 0;
-    transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% - 62px)) scale(1.25) rotate(var(--r2, 18deg));
-  }
-}
-
-/* ===== 弹簧跟随小猫伙伴 & 点击猫爪印 ===== */
-#catFollower {
+/* ===== 鼠标伴行全身黑猫（走/跑/扑/滚球/打盹，悬停按钮自动避让） ===== */
+#cursorCatWrap {
   position: fixed;
   top: 0;
   left: 0;
-  width: 34px;
-  height: 34px;
+  width: 68px;
+  height: 52px;
   pointer-events: none;
-  z-index: 9995;
-  transform: translate3d(-100px, -100px, 0);
-  transition: opacity 0.18s ease;
-  filter: drop-shadow(0 3px 6px rgba(24, 32, 27, 0.18));
+  z-index: 9992;
+  transform: translate3d(-160px, -160px, 0);
+  transition: opacity 0.16s ease;
+  filter: drop-shadow(0 3px 5px rgba(10, 10, 8, 0.15));
   will-change: transform, opacity;
 }
 
-#catFollower.shy {
-  opacity: 0.16;
+#cursorCatWrap.shy {
+  opacity: 0.14;
 }
 
-#catFollower.hidden-cat {
+#cursorCatWrap.hidden-cat {
   opacity: 0 !important;
 }
 
-#catFollower.swat svg {
-  animation: catSwat 0.24s var(--spring);
+#cursorCatCanvas {
+  width: 68px;
+  height: 52px;
+  display: block;
 }
 
-@keyframes catSwat {
-  0% { transform: scale(1); }
-  45% { transform: scale(1.24, 0.82) rotate(14deg); }
-  100% { transform: scale(1); }
-}
-
-.paw-ripple {
+/* 点击径向扑爪火花 & 爪印 */
+.swat-tick {
   position: fixed;
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   pointer-events: none;
-  z-index: 9994;
+  z-index: 9991;
   transform: translate(-50%, -50%);
-  animation: pawFade 0.68s var(--ease-out-expo) forwards;
+  animation: swatPop 0.42s var(--ease-out-expo) forwards;
+}
+
+@keyframes swatPop {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(0.45); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.25); }
+}
+
+.runner-paw {
+  position: fixed;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+  z-index: 37;
+  transform: translate(-50%, -50%);
+  animation: pawFade 1.15s ease-out forwards;
 }
 
 @keyframes pawFade {
-  0% {
-    opacity: 0.82;
-    transform: translate(-50%, -50%) scale(0.55) rotate(var(--pr, 0deg));
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(1.18) rotate(var(--pr, 0deg));
-  }
+  0% { opacity: 0.42; transform: translate(-50%, -50%) scale(0.9) rotate(var(--pr, 0deg)); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.05) rotate(var(--pr, 0deg)); }
 }
 
-/* 完成庆祝彩纸猫爪 */
 .confetti-piece {
   position: fixed;
   pointer-events: none;
   z-index: 9999;
   font-size: 16px;
-  animation: confettiBurst var(--dur, 1.1s) var(--ease-out-expo) forwards;
+  animation: confettiBurst var(--dur, 1.05s) var(--ease-out-expo) forwards;
 }
 
 @keyframes confettiBurst {
-  0% {
-    opacity: 1;
-    transform: translate(0, 0) scale(0.7) rotate(0deg);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(var(--tx, 0px), var(--ty, -120px)) scale(1.15) rotate(var(--rot, 200deg));
-  }
+  0% { opacity: 1; transform: translate(0, 0) scale(0.7) rotate(0deg); }
+  100% { opacity: 0; transform: translate(var(--tx, 0px), var(--ty, -120px)) scale(1.15) rotate(var(--rot, 180deg)); }
+}
+
+/* 顶部底部留出一点跑道空间 */
+.main-content {
+  padding-bottom: 132px;
 }
 
 /* 关闭动效模式 */
-body.motion-off #catFollower,
-body.motion-off .ct-toy-swing,
+body.motion-off #scrollTrack,
+body.motion-off #cursorCatWrap,
 body.motion-off .ct-tape::after {
   display: none !important;
 }
@@ -570,8 +430,8 @@ body.motion-off *::after {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #catFollower,
-  .ct-toy-swing {
+  #scrollTrack,
+  #cursorCatWrap {
     display: none !important;
   }
   *, *::before, *::after {
